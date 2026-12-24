@@ -3,11 +3,11 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { clientRuntimeSource } from "../lib/page-renderer.mjs";
 
-async function searchPage(placesApiKey = "") {
+async function searchPage(placesApiKey = "", index = null) {
   const dom = new JSDOM('<form data-search-form><input data-search-input><button type="submit">Search</button><p class="sr-only" data-search-status></p></form>', {
     runScripts: "outside-only", url: "https://www.wetbulb35.com/",
   });
-  dom.window.fetch = async () => ({ ok: true, json: async () => [
+  dom.window.fetch = async () => ({ ok: true, json: async () => index ?? [
     { label: "Houston, British Columbia, Canada", url: "#canada" },
     { label: "Houston, Missouri, United States", url: "#missouri" },
     { label: "Houston, Texas, United States", url: "#texas" },
@@ -21,6 +21,38 @@ async function searchPage(placesApiKey = "") {
   await new Promise((resolve) => setTimeout(resolve, 0));
   return dom;
 }
+
+test("conflicting exact directory labels never select an arbitrary URL", async () => {
+  const index = [
+    { label: "Houston, Texas, United States", url: "#texas-one" },
+    { label: "Houston, Texas, United States", url: "#texas-two" },
+  ];
+  for (const query of ["Houston, Texas, United States", "Houston, TX", "Houston"]) {
+    for (const viaButton of [false, true]) {
+      const dom = await searchPage("", index);
+      try {
+        dom.window.document.querySelector("input").value = query;
+        if (viaButton) dom.window.document.querySelector("button").click();
+        else dom.window.document.querySelector("form").dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
+        assert.equal(dom.window.location.hash, "", query);
+        assert.match(dom.window.document.querySelector("[data-search-status]").textContent, /multiple locations/i);
+      } finally { dom.window.close(); }
+    }
+  }
+});
+
+test("identical directory rows for the same URL still resolve", async () => {
+  const index = [
+    { label: "Houston, Texas, United States", url: "#texas" },
+    { label: "Houston, Texas, United States", url: "#texas" },
+  ];
+  const dom = await searchPage("", index);
+  try {
+    dom.window.document.querySelector("input").value = "Houston, TX";
+    dom.window.document.querySelector("button").click();
+    assert.equal(dom.window.location.hash, "#texas");
+  } finally { dom.window.close(); }
+});
 
 test("bare Houston prioritizes Texas regardless of directory ordering", async () => {
   for (const viaButton of [false, true]) {
