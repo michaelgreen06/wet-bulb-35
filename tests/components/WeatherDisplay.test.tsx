@@ -62,6 +62,29 @@ it('uses saved preference for legacy wet-bulb and air readings without extra API
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+it('synchronizes valid preferences and removal from another tab without refetching', async () => {
+  vi.spyOn(window.navigator, 'language', 'get').mockReturnValue('en-US');
+  await renderWeather();
+  const control = container.querySelector<HTMLSelectElement>('select[aria-label="Temperature unit"]');
+  expect(control?.value).toBe('F');
+  await act(async () => {
+    window.dispatchEvent(new StorageEvent('storage', { key: TEMPERATURE_UNIT_KEY, newValue: 'C' }));
+  });
+  expect(control?.value).toBe('C');
+  expect(container.textContent).toContain('25.00°C');
+  await act(async () => {
+    window.dispatchEvent(new StorageEvent('storage', { key: 'unrelated', newValue: 'F' }));
+    window.dispatchEvent(new StorageEvent('storage', { key: TEMPERATURE_UNIT_KEY, newValue: 'invalid' }));
+  });
+  expect(control?.value).toBe('C');
+  await act(async () => {
+    window.dispatchEvent(new StorageEvent('storage', { key: TEMPERATURE_UNIT_KEY, newValue: null }));
+  });
+  expect(control?.value).toBe('F');
+  expect(container.textContent).toContain('77.00°F');
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
 it('defaults to locale when no preference was saved', async () => {
   vi.spyOn(window.navigator, 'language', 'get').mockReturnValue('en-US');
   await renderWeather();

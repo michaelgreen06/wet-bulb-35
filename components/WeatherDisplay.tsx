@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import type { WeatherLocation } from '../lib/types/weather';
 import { calculateWetBulb } from '../lib/utils/wetbulb';
-import { formatTemperature, preferredTemperatureUnit, readTemperatureUnit, saveTemperatureUnit } from '../lib/temperature-units.mjs';
+import { formatTemperature, preferredTemperatureUnit, readTemperatureUnit, saveTemperatureUnit, TEMPERATURE_UNIT_KEY } from '../lib/temperature-units.mjs';
 import {
   WeatherDataSchema,
   WeatherErrorSchema,
@@ -23,6 +23,13 @@ export default function WeatherDisplay({ locationName, lat, lng }: WeatherDispla
     let storage: Storage | undefined;
     try { storage = window.localStorage; } catch { /* Private browsing can block storage. */ }
     setTemperatureUnit(preferredTemperatureUnit(navigator.language, readTemperatureUnit(storage)) === 'F' ? 'F' : 'C');
+    function onStorage(event: StorageEvent) {
+      if (event.key !== TEMPERATURE_UNIT_KEY) return;
+      if (event.newValue !== 'C' && event.newValue !== 'F' && event.newValue !== null) return;
+      setTemperatureUnit(event.newValue ?? (preferredTemperatureUnit(navigator.language) === 'F' ? 'F' : 'C'));
+    }
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   function changeTemperatureUnit(unit: 'C' | 'F') {
