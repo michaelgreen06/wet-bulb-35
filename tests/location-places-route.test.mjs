@@ -4,7 +4,7 @@ import { JSDOM } from "jsdom";
 import { clientRuntimeSource } from "../lib/page-renderer.mjs";
 
 async function selectedPlace(place, { submitDuringSelection = false, index = null } = {}) {
-  const dom = new JSDOM('<form data-search-form><input data-search-input><button type="submit">Search</button><p data-search-status></p></form><div data-weather-widget data-lat="" data-lon=""><p data-weather-status></p><p data-weather-updated></p><p data-weather-error hidden></p></div>', {
+  const dom = new JSDOM('<form data-search-form><input data-search-input><button type="submit">Search</button><p class="sr-only" data-search-status></p></form><div data-weather-widget data-lat="" data-lon=""><p data-weather-status></p><p data-weather-updated></p><p data-weather-error hidden></p></div>', {
     runScripts: "outside-only", url: "https://www.wetbulb35.com/",
   });
   const requests = [];
@@ -85,6 +85,22 @@ test("Places Houston in another region never routes to Texas", async () => {
   try {
     assert.equal(dom.window.location.hash, "");
     assert.equal(requests.filter((url) => url.startsWith("/api/weather?")).length, 1);
+  } finally { dom.window.close(); }
+});
+
+test("Places selection without coordinates exposes actionable guidance and permits a fresh static search", async () => {
+  const { dom, requests } = await selectedPlace({ name: "Unknown", formatted_address: "Unknown" });
+  try {
+    const input = dom.window.document.querySelector("input");
+    const status = dom.window.document.querySelector("[data-search-status]");
+    assert.match(status.textContent, /choose a suggested city/i);
+    assert.equal(status.classList.contains("sr-only"), false);
+    assert.equal(input.dataset.placesSelected, undefined);
+    input.value = "Houston, TX";
+    input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    dom.window.document.querySelector("button").click();
+    assert.equal(dom.window.location.hash, "#texas");
+    assert.deepEqual(requests, ["/assets/locations.json"]);
   } finally { dom.window.close(); }
 });
 
