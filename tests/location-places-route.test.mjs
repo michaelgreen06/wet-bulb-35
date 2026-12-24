@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { JSDOM } from "jsdom";
+import { clientRuntimeSource } from "../lib/page-renderer.mjs";
+
+async function selectedPlace(place) {
+  const dom = new JSDOM('<form data-search-form><input data-search-input><button type="submit">Search</button><p data-search-status></p></form><div data-weather-widget data-lat="" data-lon=""><p data-weather-status></p><p data-weather-updated></p><p data-weather-error hidden></p></div>', {
+    runScripts: "outside-only", url: "https://www.wetbulb35.com/",
+  });
+  const requests = [];
+  let selection;
+  dom.window.fetch = async (url) => {
+    requests.push(url);
+    if (url === "/assets/locations.json") return { ok: true, json: async () => [
+      { label: "Houston, British Columbia, Canada", url: "#canada" },
+      { label: "Houston, Texas, United States", url: "#texas" },
+    ] };
+    return { status: 204, ok: true };
+  };
+  dom.window.google = { maps: { places: { Autocomplete: class {
+    getPlace() { return place; }
+    addListener(event, callback) { if (event === "place_changed") selection = callback; }
+  } } } };
+  dom.window.eval(clientRuntimeSource({ placesApiKey: "public-test-key" }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  dom.window.document.querySelector("input").dispatchEvent(new dom.window.Event("focus"));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(typeof selection, "function");
+  await selection();
+  return { dom, requests };
+}
+
+const component = (long_name, type) => ({ long_name, types: [type] });
+
+test("Places Houston TX selection goes to its permanent city URL without a weather API call", async () => {
+  const { dom, requests } = await selectedPlace({
+    name: "Houston", formatted_address: "Houston, TX, USA",
+    address_components: [component("Houston", "locality"), component("Texas", "administrative_area_level_1"), component("United States", "country")],
+    geometry: { location: { lat: () => 29.76, lng: () => -95.37 } },
+  });
+  try {
+    assert.equal(dom.window.location.hash, "#texas");
+    assert.deepEqual(requests, ["/assets/locations.json"]);
+  } finally { dom.window.close(); }
+});
+
+test("Places selection absent from directory keeps the in-place weather fallback", async () => {
+  const { dom, requests } = await selectedPlace({
+    name: "Elsewhere", formatted_address: "Elsewhere, Texas, United States",
+    address_components: [component("Elsewhere", "locality"), component("Texas", "administrative_area_level_1"), component("United States", "country")],
+    geometry: { location: { lat: () => 30, lng: () => -96 } },
+  });
+  try {
+    assert.equal(dom.window.location.hash, "");
+    assert.equal(dom.window.document.querySelector("[data-weather-widget]").dataset.location, "Elsewhere, Texas, United States");
+    assert.equal(requests.filter((url) => url.startsWith("/api/weather?")).length, 1);
+  } finally { dom.window.close(); }
+});
+
+test("Places Houston in another region never routes to Texas", async () => {
+  const { dom, requests } = await selectedPlace({
+    name: "Houston", formatted_address: "Houston, Missouri, USA",
+    address_components: [component("Houston", "locality"), component("Missouri", "administrative_area_level_1"), component("United States", "country")],
+    geometry: { location: { lat: () => 37, lng: () => -92 } },
+  });
+  try {
+    assert.equal(dom.window.location.hash, "");
+    assert.equal(requests.filter((url) => url.startsWith("/api/weather?")).length, 1);
+  } finally { dom.window.close(); }
+});
