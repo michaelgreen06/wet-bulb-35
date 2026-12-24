@@ -1,5 +1,6 @@
 """Offline ingestion tests; no weather requests or production writes."""
 import gzip
+import io
 import importlib.util
 import json
 import tempfile
@@ -11,6 +12,11 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "archive-hotspot-snap
 spec = importlib.util.spec_from_file_location("archive_hotspot_snapshot", SCRIPT)
 archive = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(archive)
+PUBLISHED_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "archive-published-hotspot.py"
+published_spec = importlib.util.spec_from_file_location("archive_published_hotspot", PUBLISHED_SCRIPT)
+assert published_spec is not None and published_spec.loader is not None
+published = importlib.util.module_from_spec(published_spec)
+published_spec.loader.exec_module(published)
 
 
 def snapshot():
@@ -33,6 +39,47 @@ def snapshot():
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_public_acquisition_only_uses_bounded_first_party_snapshot(self):
+        class Response(io.BytesIO):
+            status = 200
+            headers = {"content-type": "application/json; charset=UTF-8"}
+            def geturl(self):
+                return published.SNAPSHOT_URL
+
+        content = json.dumps(snapshot()).encode()
+        def opener(request, timeout):
+            self.assertEqual(request.full_url, "https://www.wetbulb35.com/api/inhabited-hotspots")
+            self.assertEqual(request.get_method(), "GET")
+            self.assertGreater(timeout, 0)
+            return Response(content)
+
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder) / "archive"
+            target = published.acquire_and_ingest(directory, opener=opener)
+            self.assertEqual(json.loads(gzip.decompress(target.read_bytes())), snapshot())
+            self.assertEqual(published.acquire_and_ingest(directory, opener=opener), target)
+            self.assertEqual(len(list(directory.rglob("*.json.gz"))), 1)
+
+    def test_public_acquisition_fails_closed_on_redirect_error_or_oversize(self):
+        class Response(io.BytesIO):
+            headers = {"content-type": "application/json"}
+            status = 200
+            url = published.SNAPSHOT_URL
+            def geturl(self):
+                return self.url
+
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder) / "archive"
+            for url, status, body in (("https://other.example/api", 200, b"{}"),
+                                      (published.SNAPSHOT_URL, 503, b"{}"),
+                                      (published.SNAPSHOT_URL, 200, b"x" * (archive.MAX_INPUT_BYTES + 1))):
+                response = Response(body)
+                response.url, response.status = url, status
+                with self.subTest(url=url, status=status, size=len(body)):
+                    with self.assertRaises(ValueError):
+                        published.acquire_and_ingest(directory, opener=lambda request, timeout: response)
+                    self.assertFalse(directory.exists())
+
     def test_validation_rejects_missing_provenance_short_or_duplicate_rankings(self):
         for edit in (lambda d: d["hotspots"].pop(),
                      lambda d: d["discovery"].pop("initialization"),
