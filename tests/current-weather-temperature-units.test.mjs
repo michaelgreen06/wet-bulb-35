@@ -144,6 +144,45 @@ test("non-finite current-weather readings show an unavailable state instead of N
   }
 });
 
+test("late initial weather cannot replace a newer current-location reading", async () => {
+  const dom = new JSDOM(pageHtml({ ...city, latitude: 29.76, longitude: -95.37 }, { forecastEnabled: false }), {
+    url: "https://www.wetbulb35.com/wetbulb-temperature/united-states/texas/houston/",
+    runScripts: "outside-only",
+  });
+  const { window } = dom;
+  let finishInitial;
+  let initialRequested = false;
+  window.navigator.geolocation = {
+    getCurrentPosition(onSuccess) { onSuccess({ coords: { latitude: 30, longitude: -97 } }); },
+  };
+  window.fetch = async (url) => {
+    if (url.startsWith("/api/weather?lat=29.76")) {
+      initialRequested = true;
+      return new Promise((resolve) => { finishInitial = resolve; });
+    }
+    if (url.startsWith("/api/weather?lat=30")) {
+      return { ok: true, status: 200, json: async () => ({
+        ...weather, location: { name: "New location", lat: 30, lng: -97 },
+        weather: { ...weather.weather, wetBulb: 32, timestamp: new Date().toISOString() },
+      }) };
+    }
+    return { ok: true, status: 200, json: async () => [] };
+  };
+  window.eval(clientRuntimeSource());
+  assert.equal(initialRequested, true);
+  window.document.querySelector("[data-current-location]").click();
+  const widget = window.document.querySelector("[data-weather-widget]");
+  for (let i = 0; i < 20 && widget.querySelector("[data-weather-status]").textContent !== "Live"; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  assert.equal(widget.querySelector("[data-weather-location]").textContent, "Current Location");
+  finishInitial({ ok: true, status: 200, json: async () => weather });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(widget.querySelector("[data-weather-location]").textContent, "Current Location");
+  assert.equal(widget.querySelector("[data-weather-wetbulb]").dataset.temperatureC, "32");
+  dom.window.close();
+});
+
 test("changing location hides the previous reading while new weather is loading", async () => {
   const { dom } = await run();
   const { window } = dom;
