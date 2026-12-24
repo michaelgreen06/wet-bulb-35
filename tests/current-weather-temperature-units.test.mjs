@@ -127,6 +127,23 @@ test("failed current-weather request replaces the misleading loading message wit
   dom.window.close();
 });
 
+test("non-finite current-weather readings show an unavailable state instead of NaN or Infinity", async () => {
+  for (const reading of [{ humidity: null }, { wetBulb: Infinity }, { temperature: NaN }]) {
+    const invalid = { ...weather, weather: { ...weather.weather, ...reading, timestamp: new Date().toISOString() } };
+    const { dom, requests } = await run(null, "en-US", invalid);
+    const widget = dom.window.document.querySelector("[data-weather-widget]");
+    for (let i = 0; i < 20 && widget.querySelector("[data-weather-status]").textContent !== "Unavailable"; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    assert.equal(widget.querySelector("[data-weather-status]").textContent, "Unavailable");
+    assert.equal(widget.querySelector("[data-weather-grid]").hidden, true);
+    assert.equal(widget.querySelector("[data-weather-error]").hidden, false);
+    assert.match(widget.querySelector("[data-weather-error]").textContent, /Failed to refresh weather data/);
+    assert.equal(requests.filter((url) => url.startsWith("/api/weather?")).length, 1);
+    dom.window.close();
+  }
+});
+
 test("changing location hides the previous reading while new weather is loading", async () => {
   const { dom } = await run();
   const { window } = dom;
