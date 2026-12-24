@@ -48,6 +48,20 @@ test("US state abbreviations resolve exact city/state/country, not the first sam
   }
 });
 
+test("international city/country queries match full label components, not a contiguous substring", async () => {
+  for (const [query, expected] of [["Albany, Australia", "#australia"], ["Portland, Australia", "#victoria"], ["Portland, United States", "#oregon"]]) {
+    for (const viaButton of [false, true]) {
+      const dom = await searchPage();
+      try {
+        dom.window.document.querySelector("[data-search-input]").value = query;
+        if (viaButton) dom.window.document.querySelector("button").click();
+        else dom.window.document.querySelector("form").dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
+        assert.equal(dom.window.location.hash, expected, query);
+      } finally { dom.window.close(); }
+    }
+  }
+});
+
 test("Houston, TX resolves to the Texas city on Enter and Search button", async () => {
   for (const viaButton of [false, true]) {
     const dom = await searchPage();
