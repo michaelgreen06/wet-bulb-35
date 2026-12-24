@@ -84,6 +84,16 @@ test("unknown observation timestamp is not presented as live or as an invalid da
   dom.window.close();
 });
 
+test("future-dated current-weather observations are not presented as live", async () => {
+  const future = { ...weather, weather: { ...weather.weather, timestamp: new Date(Date.now() + 60 * 60 * 1000).toISOString() } };
+  const { dom, requests } = await run(null, "en-US", future);
+  const widget = dom.window.document.querySelector("[data-weather-widget]");
+  assert.equal(widget.querySelector("[data-weather-status]").textContent, "Stale");
+  assert.match(widget.querySelector("[data-weather-updated]").textContent, /Observation time appears incorrect/);
+  assert.equal(requests.filter((url) => url.startsWith("/api/weather?")).length, 1);
+  dom.window.close();
+});
+
 test("recent current-weather observations do not display a stale-data warning", async () => {
   const recent = { ...weather, weather: { ...weather.weather, timestamp: new Date().toISOString() } };
   const { dom } = await run(null, "en-US", recent);
