@@ -4,7 +4,7 @@ import { JSDOM } from "jsdom";
 import { clientRuntimeSource } from "../lib/page-renderer.mjs";
 
 async function searchPage() {
-  const dom = new JSDOM('<form data-search-form><input data-search-input><button type="submit">Search</button><p data-search-status></p></form>', {
+  const dom = new JSDOM('<form data-search-form><input data-search-input><button type="submit">Search</button><p class="sr-only" data-search-status></p></form>', {
     runScripts: "outside-only", url: "https://www.wetbulb35.com/",
   });
   dom.window.fetch = async () => ({ ok: true, json: async () => [
@@ -57,6 +57,23 @@ test("international city/country queries match full label components, not a cont
         if (viaButton) dom.window.document.querySelector("button").click();
         else dom.window.document.querySelector("form").dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
         assert.equal(dom.window.location.hash, expected, query);
+      } finally { dom.window.close(); }
+    }
+  }
+});
+
+test("ambiguous bare city names ask for a region rather than selecting directory order", async () => {
+  for (const query of ["Albany", "Portland"]) {
+    for (const viaButton of [false, true]) {
+      const dom = await searchPage();
+      try {
+        dom.window.document.querySelector("[data-search-input]").value = query;
+        if (viaButton) dom.window.document.querySelector("button").click();
+        else dom.window.document.querySelector("form").dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
+        assert.equal(dom.window.location.hash, "", query);
+        const searchStatus = dom.window.document.querySelector("[data-search-status]");
+        assert.match(searchStatus.textContent, /specify.*state or country/i);
+        assert.equal(searchStatus.classList.contains("sr-only"), false, "ambiguity guidance should be visible");
       } finally { dom.window.close(); }
     }
   }
