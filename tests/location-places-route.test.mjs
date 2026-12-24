@@ -3,7 +3,7 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { clientRuntimeSource } from "../lib/page-renderer.mjs";
 
-async function selectedPlace(place) {
+async function selectedPlace(place, { submitDuringSelection = false } = {}) {
   const dom = new JSDOM('<form data-search-form><input data-search-input><button type="submit">Search</button><p data-search-status></p></form><div data-weather-widget data-lat="" data-lon=""><p data-weather-status></p><p data-weather-updated></p><p data-weather-error hidden></p></div>', {
     runScripts: "outside-only", url: "https://www.wetbulb35.com/",
   });
@@ -26,7 +26,14 @@ async function selectedPlace(place) {
   dom.window.document.querySelector("input").dispatchEvent(new dom.window.Event("focus"));
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(typeof selection, "function");
-  await selection();
+  const selecting = selection();
+  if (submitDuringSelection) {
+    const input = dom.window.document.querySelector("input");
+    input.value = "Houston";
+    dom.window.document.querySelector("form").dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
+    assert.equal(dom.window.location.hash, "", "submit must not navigate before Places resolves");
+  }
+  await selecting;
   return { dom, requests };
 }
 
@@ -41,6 +48,18 @@ test("Places Houston TX selection goes to its permanent city URL without a weath
   try {
     assert.equal(dom.window.location.hash, "#texas");
     assert.deepEqual(requests, ["/assets/locations.json"]);
+  } finally { dom.window.close(); }
+});
+
+test("Enter immediately after a Places selection cannot route to an unrelated static city", async () => {
+  const { dom, requests } = await selectedPlace({
+    name: "Houston", formatted_address: "Houston, Missouri, USA",
+    address_components: [component("Houston", "locality"), component("Missouri", "administrative_area_level_1"), component("United States", "country")],
+    geometry: { location: { lat: () => 37, lng: () => -92 } },
+  }, { submitDuringSelection: true });
+  try {
+    assert.equal(dom.window.location.hash, "");
+    assert.equal(requests.filter((url) => url.startsWith("/api/weather?")).length, 1);
   } finally { dom.window.close(); }
 });
 
