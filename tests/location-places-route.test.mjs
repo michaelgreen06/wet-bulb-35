@@ -3,7 +3,7 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { clientRuntimeSource } from "../lib/page-renderer.mjs";
 
-async function selectedPlace(place, { submitDuringSelection = false } = {}) {
+async function selectedPlace(place, { submitDuringSelection = false, index = null } = {}) {
   const dom = new JSDOM('<form data-search-form><input data-search-input><button type="submit">Search</button><p data-search-status></p></form><div data-weather-widget data-lat="" data-lon=""><p data-weather-status></p><p data-weather-updated></p><p data-weather-error hidden></p></div>', {
     runScripts: "outside-only", url: "https://www.wetbulb35.com/",
   });
@@ -11,7 +11,7 @@ async function selectedPlace(place, { submitDuringSelection = false } = {}) {
   let selection;
   dom.window.fetch = async (url) => {
     requests.push(url);
-    if (url === "/assets/locations.json") return { ok: true, json: async () => [
+    if (url === "/assets/locations.json") return { ok: true, json: async () => index ?? [
       { label: "Houston, British Columbia, Canada", url: "#canada" },
       { label: "Houston, Texas, United States", url: "#texas" },
     ] };
@@ -86,4 +86,20 @@ test("Places Houston in another region never routes to Texas", async () => {
     assert.equal(dom.window.location.hash, "");
     assert.equal(requests.filter((url) => url.startsWith("/api/weather?")).length, 1);
   } finally { dom.window.close(); }
+});
+
+test("Places selection never chooses an arbitrary permanent route for conflicting exact labels", async () => {
+  const place = {
+    name: "Houston", formatted_address: "Houston, TX, USA",
+    address_components: [component("Houston", "locality"), component("Texas", "administrative_area_level_1"), component("United States", "country")],
+    geometry: { location: { lat: () => 29.76, lng: () => -95.37 } },
+  };
+  for (const urls of [["#first", "#second"], ["#same", "#same"]]) {
+    const index = urls.map((url) => ({ label: "Houston, Texas, United States", url }));
+    const { dom, requests } = await selectedPlace(place, { index });
+    try {
+      assert.equal(dom.window.location.hash, urls[0] === urls[1] ? "#same" : "");
+      assert.equal(requests.filter((url) => url.startsWith("/api/weather?")).length, urls[0] === urls[1] ? 0 : 1);
+    } finally { dom.window.close(); }
+  }
 });
