@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { JSDOM } from "jsdom";
+import { clientRuntimeSource, pageHtml } from "../lib/page-renderer.mjs";
+
+const city = { name: "Houston", state: "Texas", country: "United States", lat: 29.76, lng: -95.37 };
+const dates = ["2026-09-20", "2026-09-21", "2026-09-22", "2026-09-23", "2026-09-24"];
+
+async function run({ unit = null, language = "en-US", noPeak = false } = {}) {
+  const dom = new JSDOM(pageHtml(city, { forecastEnabled: true }), {
+    url: "https://www.wetbulb35.com/wetbulb-temperature/united-states/texas/houston/",
+    runScripts: "outside-only",
+  });
+  Object.defineProperty(dom.window.navigator, "language", { value: language, configurable: true });
+  dom.window.Date.now = () => Date.parse("2026-09-20T15:00:00Z");
+  if (unit) dom.window.localStorage.setItem("wetbulb35.temperatureUnit", unit);
+  const requests = [];
+  dom.window.fetch = async (url) => {
+    requests.push(String(url));
+    const payload = String(url).startsWith("/api/forecast?") ? {
+      timezone: "America/Chicago", utcOffsetSeconds: -18_000, retrievedAt: "2026-09-20T15:00:00Z",
+      days: dates.map((date, index) => ({ date, maximumWetBulbC: noPeak && index === 0 ? null : 25 + index,
+        peakLocalTime: noPeak && index === 0 ? null : `${date}T15:00` })),
+    } : { location: { name: "Houston", lat: 29.76, lng: -95.37 },
+      weather: { wetBulb: 20, temperature: 25, humidity: 50, timestamp: "2026-09-20T15:00:00Z" } };
+    return { ok: true, status: 200, json: async () => payload };
+  };
+  dom.window.eval(clientRuntimeSource());
+  for (let i = 0; i < 30 && dom.window.document.querySelectorAll("[data-forecast-days] > div").length !== 5; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  return { dom, requests };
+}
+
+test("five-day forecast follows locale default and shared unit control without refetching", async () => {
+  const { dom, requests } = await run();
+  const doc = dom.window.document;
+  const cards = [...doc.querySelectorAll("[data-forecast-days] > div")];
+  assert.equal(cards.length, 5);
+  assert.equal(cards[0].querySelector("[data-temperature-c]")?.textContent, "77.0°F");
+  assert.equal(cards[0].querySelector("[data-temperature-c]")?.dataset.temperatureC, "25");
+  const before = requests.length;
+  const control = doc.querySelector("[data-weather-widget] [data-temperature-unit-control]");
+  control.value = "C";
+  control.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  assert.deepEqual(cards.map((card) => card.querySelector("[data-temperature-c]")?.textContent),
+    ["25.0°C", "26.0°C", "27.0°C", "28.0°C", "29.0°C"]);
+  assert.equal(requests.length, before);
+  assert.equal(dom.window.localStorage.getItem("wetbulb35.temperatureUnit"), "C");
+  dom.window.close();
+});
+
+test("five-day forecast honors stored Fahrenheit on non-US locale and leaves no-peak text untouched", async () => {
+  const { dom } = await run({ unit: "F", language: "fr-FR", noPeak: true });
+  const cards = [...dom.window.document.querySelectorAll("[data-forecast-days] > div")];
+  assert.match(cards[0].textContent, /No upcoming hourly peak today/);
+  assert.equal(cards[0].querySelector("[data-temperature-c]"), null);
+  assert.equal(cards[1].querySelector("[data-temperature-c]")?.textContent, "78.8°F");
+  dom.window.close();
+});
