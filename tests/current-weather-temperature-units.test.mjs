@@ -9,7 +9,7 @@ const weather = {
   weather: { wetBulb: 30.4, temperature: 34.2, humidity: 71.5, timestamp: "2026-09-22T12:00:00Z" },
 };
 
-async function run(unit = null, language = "en-US") {
+async function run(unit = null, language = "en-US", weatherPayload = weather) {
   const dom = new JSDOM(pageHtml(city, { forecastEnabled: false }), {
     url: "https://www.wetbulb35.com/wetbulb-temperature/united-states/texas/houston/",
     runScripts: "outside-only",
@@ -19,7 +19,7 @@ async function run(unit = null, language = "en-US") {
   const requests = [];
   dom.window.fetch = async (url) => {
     requests.push(url);
-    return { ok: true, status: 200, json: async () => url.startsWith("/api/weather?") ? weather : [] };
+    return { ok: true, status: 200, json: async () => url.startsWith("/api/weather?") ? weatherPayload : [] };
   };
   dom.window.eval(clientRuntimeSource());
   for (let i = 0; i < 20 && dom.window.document.querySelector("[data-weather-wetbulb]")?.textContent === "--"; i++) {
@@ -47,6 +47,36 @@ test("current weather provides Celsius baseline with a unit control, locale defa
   assert.equal(widget.querySelector("[data-weather-temp]").textContent, "34.20°C");
   assert.equal(requests.length, before, "unit switch must not request weather again");
   assert.equal(dom.window.localStorage.getItem("wetbulb35.temperatureUnit"), "C");
+  dom.window.close();
+});
+
+test("old current-weather observations remain readable but carry a visible stale-data warning", async () => {
+  const stale = { ...weather, weather: { ...weather.weather, timestamp: new Date(Date.now() - 60 * 60 * 1000).toISOString() } };
+  const { dom, requests } = await run(null, "en-US", stale);
+  const widget = dom.window.document.querySelector("[data-weather-widget]");
+  assert.equal(widget.querySelector("[data-weather-status]").textContent, "Stale");
+  assert.match(widget.querySelector("[data-weather-updated]").textContent, /Data may be out of date/);
+  assert.match(widget.querySelector("[data-weather-wetbulb]").textContent, /°F$/);
+  assert.equal(requests.filter((url) => url.startsWith("/api/weather?")).length, 1);
+  dom.window.close();
+});
+
+test("unknown observation timestamp is not presented as live or as an invalid date", async () => {
+  const unknown = { ...weather, weather: { ...weather.weather, timestamp: "not-a-timestamp" } };
+  const { dom } = await run(null, "en-US", unknown);
+  const widget = dom.window.document.querySelector("[data-weather-widget]");
+  assert.equal(widget.querySelector("[data-weather-status]").textContent, "Stale");
+  assert.match(widget.querySelector("[data-weather-updated]").textContent, /Update time unknown/);
+  assert.doesNotMatch(widget.querySelector("[data-weather-updated]").textContent, /Invalid Date/);
+  dom.window.close();
+});
+
+test("recent current-weather observations do not display a stale-data warning", async () => {
+  const recent = { ...weather, weather: { ...weather.weather, timestamp: new Date().toISOString() } };
+  const { dom } = await run(null, "en-US", recent);
+  const widget = dom.window.document.querySelector("[data-weather-widget]");
+  assert.equal(widget.querySelector("[data-weather-status]").textContent, "Live");
+  assert.doesNotMatch(widget.querySelector("[data-weather-updated]").textContent, /out of date/);
   dom.window.close();
 });
 
