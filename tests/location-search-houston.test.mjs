@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { JSDOM } from "jsdom";
+import { clientRuntimeSource } from "../lib/page-renderer.mjs";
+
+async function searchPage() {
+  const dom = new JSDOM('<form data-search-form><input data-search-input><button type="submit">Search</button><p data-search-status></p></form>', {
+    runScripts: "outside-only", url: "https://www.wetbulb35.com/",
+  });
+  dom.window.fetch = async () => ({ ok: true, json: async () => [
+    { label: "Houston, British Columbia, Canada", url: "#canada" },
+    { label: "Houston, Missouri, United States", url: "#missouri" },
+    { label: "Houston, Texas, United States", url: "#texas" },
+  ] });
+  dom.window.eval(clientRuntimeSource({ placesApiKey: "" }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  return dom;
+}
+
+test("Houston, TX resolves to the Texas city on Enter and Search button", async () => {
+  for (const viaButton of [false, true]) {
+    const dom = await searchPage();
+    try {
+      const input = dom.window.document.querySelector("[data-search-input]");
+      input.value = "Houston, TX";
+      if (viaButton) dom.window.document.querySelector("button").click();
+      else dom.window.document.querySelector("form").dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
+      assert.equal(dom.window.location.hash, "#texas");
+    } finally { dom.window.close(); }
+  }
+});
