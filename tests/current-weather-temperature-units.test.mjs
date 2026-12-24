@@ -28,6 +28,19 @@ async function run(unit = null, language = "en-US", weatherPayload = weather) {
   return { dom, requests };
 }
 
+test("current-weather wet bulb is the prominent full-width reading on mobile and desktop", () => {
+  const dom = new JSDOM(pageHtml(city, { forecastEnabled: false }));
+  const grid = dom.window.document.querySelector("[data-weather-grid]");
+  const cards = [...grid.children];
+  assert.match(grid.className, /(?:^| )grid-cols-1(?: |$)/, "mobile cards should stack instead of squeezing readings");
+  assert.match(grid.className, /(?:^| )sm:grid-cols-2(?: |$)/, "larger screens retain a compact two-column layout");
+  assert.match(cards[0].className, /(?:^| )sm:col-span-2(?: |$)/, "wet bulb should span the full grid width");
+  assert.ok(cards[0].querySelector("[data-weather-wetbulb]"));
+  assert.match(cards[0].querySelector("[data-weather-wetbulb]").className, /(?:^| )text-4xl(?: |$)/);
+  assert.ok(cards[1].querySelector("[data-weather-temp]"));
+  dom.window.close();
+});
+
 test("current weather provides Celsius baseline with a unit control, locale default and in-page switch", async () => {
   const { dom, requests } = await run();
   const doc = dom.window.document;

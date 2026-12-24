@@ -164,7 +164,7 @@ test("pageHtml emits required SEO and weather widget structure", () => {
   assert.match(html, /googletagmanager\.com\/gtag\/js\?id=G-LNPWV0JL7S/);
   assert.match(html, /gtag\("config", "G-LNPWV0JL7S"\)/);
   assert.match(html, /class="bg-white p-6 rounded-lg shadow-lg max-w-2xl mx-auto"/);
-  assert.match(html, /class="grid grid-cols-2 gap-4" data-weather-grid/);
+  assert.match(html, /class="grid grid-cols-1 sm:grid-cols-2 gap-4" data-weather-grid/);
   assert.match(html, /Wet Bulb Temperature/);
   assert.match(html, /Air Temperature/);
   assert.match(html, /Relative Humidity/);

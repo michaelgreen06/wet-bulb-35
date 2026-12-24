@@ -212,7 +212,10 @@ test("Hono renderer matches immutable pre-extraction golden hashes", { timeout: 
       if (controlCount) {
         historicalHtml = historicalHtml.replace(weatherControlLine, "")
           .replace(' data-weather-wetbulb data-temperature-digits="2"', ' data-weather-wetbulb')
-          .replace(' data-weather-temp data-temperature-digits="2"', ' data-weather-temp');
+          .replace(' data-weather-temp data-temperature-digits="2"', ' data-weather-temp')
+          .replace('class="grid grid-cols-1 sm:grid-cols-2 gap-4" data-weather-grid', 'class="grid grid-cols-2 gap-4" data-weather-grid')
+          .replace('class="bg-blue-50 p-4 rounded-lg sm:col-span-2"', 'class="bg-blue-50 p-4 rounded-lg"')
+          .replace('class="text-4xl font-bold text-blue-600" data-weather-wetbulb', 'class="text-3xl font-bold text-blue-600" data-weather-wetbulb');
       }
       if (result.response.status !== 200 || tagCount !== 1 || (result.body.includes('data-weather-widget') && controlCount !== 1) || normalizedSha256(historicalHtml) !== page.sha256) mismatches.push(page.route);
     }
