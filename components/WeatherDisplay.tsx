@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import type { WeatherLocation } from '../lib/types/weather';
 import { calculateWetBulb } from '../lib/utils/wetbulb';
+import { formatTemperature, preferredTemperatureUnit, readTemperatureUnit, saveTemperatureUnit } from '../lib/temperature-units.mjs';
 import {
   WeatherDataSchema,
   WeatherErrorSchema,
@@ -16,6 +17,20 @@ export default function WeatherDisplay({ locationName, lat, lng }: WeatherDispla
   const [data, setData] = useState<WeatherData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [temperatureUnit, setTemperatureUnit] = useState<'C' | 'F'>('C');
+
+  useEffect(() => {
+    let storage: Storage | undefined;
+    try { storage = window.localStorage; } catch { /* Private browsing can block storage. */ }
+    setTemperatureUnit(preferredTemperatureUnit(navigator.language, readTemperatureUnit(storage)) === 'F' ? 'F' : 'C');
+  }, []);
+
+  function changeTemperatureUnit(unit: 'C' | 'F') {
+    setTemperatureUnit(unit);
+    let storage: Storage | undefined;
+    try { storage = window.localStorage; } catch { /* The in-page choice still works. */ }
+    saveTemperatureUnit(unit, storage);
+  }
 
   useEffect(() => {
     let isMounted = true;
@@ -91,6 +106,15 @@ export default function WeatherDisplay({ locationName, lat, lng }: WeatherDispla
         </p>
       </div>
 
+      <div className="mb-4 flex justify-end">
+        <label className="text-sm font-semibold text-gray-700">
+          Temperature unit{' '}
+          <select aria-label="Temperature unit" className="rounded border border-gray-400 bg-white px-2 py-1"
+            value={temperatureUnit} onChange={(event) => changeTemperatureUnit(event.target.value as 'C' | 'F')}>
+            <option value="C">°C</option><option value="F">°F</option>
+          </select>
+        </label>
+      </div>
       {error ? (
         <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           {error}
@@ -102,7 +126,7 @@ export default function WeatherDisplay({ locationName, lat, lng }: WeatherDispla
               Wet Bulb Temperature
             </h3>
             <p className="text-3xl font-bold text-blue-600">
-              {isLoading || wetBulb == null ? '--' : `${wetBulb.toFixed(2)}°C`}
+              {isLoading || wetBulb == null ? '--' : formatTemperature(wetBulb, temperatureUnit, 2)}
             </p>
           </div>
 
@@ -113,7 +137,7 @@ export default function WeatherDisplay({ locationName, lat, lng }: WeatherDispla
             <p className="text-3xl font-bold text-gray-600">
               {isLoading || data == null
                 ? '--'
-                : `${data.weather.temperature.toFixed(2)}°C`}
+                : formatTemperature(data.weather.temperature, temperatureUnit, 2)}
             </p>
           </div>
 
