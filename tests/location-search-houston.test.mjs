@@ -164,6 +164,31 @@ test("late Places readiness does not erase visible static-search guidance", asyn
   } finally { dom.window.close(); }
 });
 
+test("Places SDK can retry after a transient script load failure without losing static search", async () => {
+  const dom = await searchPage("test-public-key");
+  try {
+    const input = dom.window.document.querySelector("[data-search-input]");
+    input.dispatchEvent(new dom.window.Event("focus"));
+    const firstScript = dom.window.document.getElementById("google-maps-places-sdk");
+    assert.ok(firstScript);
+    firstScript.dispatchEvent(new dom.window.Event("error"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    input.value = "Houston, TX";
+    dom.window.document.querySelector("button").click();
+    assert.equal(dom.window.location.hash, "#texas", "directory search stays functional");
+
+    input.dispatchEvent(new dom.window.Event("focus"));
+    const retryScript = dom.window.document.getElementById("google-maps-places-sdk");
+    assert.ok(retryScript, "retry should insert a script");
+    assert.notEqual(retryScript, firstScript, "retry must replace the failed script");
+    dom.window.google = { maps: { places: { Autocomplete: class { addListener() {} } } } };
+    dom.window.__wetBulbGooglePlacesReady();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.match(dom.window.document.querySelector("[data-search-status]").textContent, /ready/i);
+  } finally { dom.window.close(); }
+});
+
 test("failed search-index load keeps Enter and button submissions on-page with visible retry guidance", async () => {
   for (const failure of ["http", "network"]) {
     for (const viaButton of [false, true]) {
