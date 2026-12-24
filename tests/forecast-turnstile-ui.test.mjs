@@ -97,6 +97,15 @@ test("invalid later forecast day shows an error without partial forecast cards",
   assert.equal(document.querySelectorAll("[data-forecast-days] > div").length, 0, "a partial forecast is misleading");
 });
 
+test("invalid forecast timezone cannot leave successful cards beside an error", async () => {
+  const { document, calls } = await run({ challenge: false, forecastPayload: { ...forecast, timezone: "Invalid/Timezone" } });
+  assert.equal(calls.length, 1, "invalid response must not trigger another provider request");
+  assert.equal(document.querySelector("[data-forecast-status]").textContent, "Unavailable");
+  assert.equal(document.querySelector("[data-forecast-error]").hidden, false);
+  assert.equal(document.querySelectorAll("[data-forecast-days] > div").length, 0, "failed metadata cannot coexist with successful cards");
+  assert.equal(document.querySelector("[data-forecast-updated]").textContent, "");
+});
+
 test("a failed or blocked challenge does not loop or expose a provider request", async () => {
   for (const settings of [{ reject: true }, { scriptFails: true }]) {
     const { document, calls } = await run(settings);
