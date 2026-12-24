@@ -117,6 +117,38 @@ test("failed current-weather request replaces the misleading loading message wit
   dom.window.close();
 });
 
+test("changing location hides the previous reading while new weather is loading", async () => {
+  const { dom } = await run();
+  const { window } = dom;
+  const widget = window.document.querySelector("[data-weather-widget]");
+  let finishRequest;
+  let requests = 0;
+  window.navigator.geolocation = {
+    getCurrentPosition(onSuccess) { onSuccess({ coords: { latitude: 30, longitude: -97 } }); },
+  };
+  window.fetch = async (url) => {
+    if (url.startsWith("/api/weather?")) {
+      requests++;
+      return new Promise((resolve) => { finishRequest = resolve; });
+    }
+    return { ok: true, status: 200, json: async () => [] };
+  };
+  window.document.querySelector("[data-current-location]").click();
+  for (let i = 0; i < 20 && requests === 0; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  assert.equal(widget.querySelector("[data-weather-status]").textContent, "Loading");
+  assert.equal(widget.querySelector("[data-weather-grid]").hidden, true, "old location's weather must not appear as current while the next request is in flight");
+  assert.equal(requests, 1);
+  finishRequest({ ok: true, status: 200, json: async () => ({ ...weather, location: { name: "Current Location", lat: 30, lng: -97 } }) });
+  for (let i = 0; i < 20 && widget.querySelector("[data-weather-grid]").hidden; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  assert.equal(widget.querySelector("[data-weather-grid]").hidden, false);
+  assert.equal(widget.querySelector("[data-weather-location]").textContent, "Current Location");
+  dom.window.close();
+});
+
 test("current weather honors a stored Fahrenheit preference on a Celsius-locale visit", async () => {
   const { dom } = await run("F", "fr-FR");
   assert.equal(dom.window.document.querySelector("[data-weather-wetbulb]").textContent, "86.72°F");
