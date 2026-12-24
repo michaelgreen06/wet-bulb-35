@@ -15,6 +15,7 @@ async function searchPage() {
     { label: "Albany, New York, United States", url: "#new-york" },
     { label: "Portland, Victoria, Australia", url: "#victoria" },
     { label: "Portland, Oregon, United States", url: "#oregon" },
+    { label: "Portland, Maine, United States", url: "#maine" },
   ] });
   dom.window.eval(clientRuntimeSource({ placesApiKey: "" }));
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -49,7 +50,7 @@ test("US state abbreviations resolve exact city/state/country, not the first sam
 });
 
 test("international city/country queries match full label components, not a contiguous substring", async () => {
-  for (const [query, expected] of [["Albany, Australia", "#australia"], ["Portland, Australia", "#victoria"], ["Portland, United States", "#oregon"]]) {
+  for (const [query, expected] of [["Albany, Australia", "#australia"], ["Portland, Australia", "#victoria"]]) {
     for (const viaButton of [false, true]) {
       const dom = await searchPage();
       try {
@@ -59,6 +60,21 @@ test("international city/country queries match full label components, not a cont
         assert.equal(dom.window.location.hash, expected, query);
       } finally { dom.window.close(); }
     }
+  }
+});
+
+test("city and country search does not arbitrarily choose between same-name cities in that country", async () => {
+  for (const viaButton of [false, true]) {
+    const dom = await searchPage();
+    try {
+      dom.window.document.querySelector("[data-search-input]").value = "Portland, United States";
+      if (viaButton) dom.window.document.querySelector("button").click();
+      else dom.window.document.querySelector("form").dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
+      assert.equal(dom.window.location.hash, "");
+      const status = dom.window.document.querySelector("[data-search-status]");
+      assert.match(status.textContent, /specify.*state or country/i);
+      assert.equal(status.classList.contains("sr-only"), false);
+    } finally { dom.window.close(); }
   }
 });
 
