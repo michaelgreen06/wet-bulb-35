@@ -77,6 +77,31 @@ test("locale default and explicit persisted choice update temperatures without f
   second.window.close();
 });
 
+test("preference changes from another tab update rendered temperatures without weather requests", async () => {
+  const dom = run("C", "fr-FR");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const { window } = dom;
+  const control = window.document.querySelector("[data-temperature-unit-control]");
+  const cell = window.document.querySelector("[data-temperature-c]");
+  let requests = 0;
+  window.fetch = async () => { requests += 1; throw new Error("unexpected fetch"); };
+  window.dispatchEvent(new window.StorageEvent("storage", {
+    key: "wetbulb35.temperatureUnit", newValue: "F", storageArea: window.localStorage,
+  }));
+  assert.equal(control.value, "F");
+  assert.equal(cell.textContent, "86.7°F");
+  window.dispatchEvent(new window.StorageEvent("storage", {
+    key: "unrelated", newValue: "C", storageArea: window.localStorage,
+  }));
+  assert.equal(control.value, "F");
+  window.dispatchEvent(new window.StorageEvent("storage", {
+    key: "wetbulb35.temperatureUnit", newValue: "invalid", storageArea: window.localStorage,
+  }));
+  assert.equal(control.value, "F");
+  assert.equal(requests, 0);
+  dom.window.close();
+});
+
 test("blocked storage falls back to locale and still allows in-page choice", async () => {
   const dom = run(null, "fr-FR", true);
   await new Promise((resolve) => setTimeout(resolve, 0));
