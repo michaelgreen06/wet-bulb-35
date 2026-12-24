@@ -92,3 +92,18 @@ it('defaults to locale when no preference was saved', async () => {
   expect(container.textContent).toContain('77.00°F');
   expect(window.localStorage.getItem(TEMPERATURE_UNIT_KEY)).toBeNull();
 });
+
+it('restores locale default after another tab clears saved preferences', async () => {
+  vi.spyOn(window.navigator, 'language', 'get').mockReturnValue('fr-FR');
+  entries.set(TEMPERATURE_UNIT_KEY, 'F');
+  await renderWeather();
+  const control = container.querySelector<HTMLSelectElement>('select[aria-label="Temperature unit"]');
+  expect(control?.value).toBe('F');
+  entries.clear();
+  await act(async () => {
+    window.dispatchEvent(new StorageEvent('storage', { key: null, newValue: null }));
+  });
+  expect(control?.value).toBe('C');
+  expect(container.textContent).toContain('25.00°C');
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});

@@ -102,6 +102,22 @@ test("preference changes from another tab update rendered temperatures without w
   dom.window.close();
 });
 
+test("clearing preferences in another tab restores the locale default", async () => {
+  const dom = run("F", "fr-FR");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const { window } = dom;
+  const control = window.document.querySelector("[data-temperature-unit-control]");
+  const cell = window.document.querySelector("[data-temperature-c]");
+  assert.equal(control.value, "F");
+  window.localStorage.clear();
+  window.dispatchEvent(new window.StorageEvent("storage", {
+    key: null, newValue: null, storageArea: window.localStorage,
+  }));
+  assert.equal(control.value, "C");
+  assert.equal(cell.textContent, "30.4°C");
+  dom.window.close();
+});
+
 test("blocked storage falls back to locale and still allows in-page choice", async () => {
   const dom = run(null, "fr-FR", true);
   await new Promise((resolve) => setTimeout(resolve, 0));

@@ -24,7 +24,7 @@ export default function WeatherDisplay({ locationName, lat, lng }: WeatherDispla
     try { storage = window.localStorage; } catch { /* Private browsing can block storage. */ }
     setTemperatureUnit(preferredTemperatureUnit(navigator.language, readTemperatureUnit(storage)) === 'F' ? 'F' : 'C');
     function onStorage(event: StorageEvent) {
-      if (event.key !== TEMPERATURE_UNIT_KEY) return;
+      if (event.key !== TEMPERATURE_UNIT_KEY && event.key !== null) return;
       if (event.newValue !== 'C' && event.newValue !== 'F' && event.newValue !== null) return;
       setTemperatureUnit(event.newValue ?? (preferredTemperatureUnit(navigator.language) === 'F' ? 'F' : 'C'));
     }
