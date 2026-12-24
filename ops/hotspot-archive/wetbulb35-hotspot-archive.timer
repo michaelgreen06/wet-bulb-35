@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily published WetBulb35 hotspot archive (independent of sprint)
+
+[Timer]
+OnCalendar=*-*-* 09:00:00 UTC
+Persistent=true
+Unit=wetbulb35-hotspot-archive.service
+
+[Install]
+WantedBy=timers.target

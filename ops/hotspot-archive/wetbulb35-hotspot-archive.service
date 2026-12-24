@@ -1,0 +1,12 @@
+[Unit]
+Description=Archive already-published WetBulb35 Top 50 hotspot forecast
+StartLimitIntervalSec=24h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock -n %t/wetbulb35-hotspot-archive.lock /usr/bin/python3 %h/.local/lib/wetbulb35-archive/archive-published-hotspot.py %h/.local/share/wetbulb35/forecast-archive
+Restart=on-failure
+RestartSec=1h
+StandardOutput=journal
+StandardError=journal
