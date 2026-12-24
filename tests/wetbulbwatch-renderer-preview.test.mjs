@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createHonoPageRenderer } from "../workers/hono-page-renderer.mjs";
+import { prepareWetBulbWatchAssets } from "../scripts/prepare-wetbulbwatch-preview-assets.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const origin = "https://www.wetbulbwatch.com";
@@ -41,4 +43,51 @@ test("new-origin preview renders representative canonical and social metadata wi
     assert.ok(!html.includes("www.wetbulb35.com"), pathname);
   }
   assert.equal(providerCalls, 0);
+});
+
+test("prepared new-origin assets serve robots and sitemap members without old-host links", async () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-render-"));
+  try {
+    const sourceDir = path.join(temp, "source");
+    const outputDir = path.join(temp, "preview");
+    const old = "https://www.wetbulb35.com";
+    const sitemapPath = "/sitemaps/sitemap-main.xml";
+    const files = new Map([
+      ["/robots.txt", `User-agent: *\nDisallow: /api/sitemap-index.xml\nSitemap: ${old}/sitemap.xml\n`],
+      ["/sitemap.xml", `<sitemapindex><sitemap><loc>${old}${sitemapPath}</loc><lastmod>2026-09-13</lastmod></sitemap></sitemapindex>`],
+      [sitemapPath, `<urlset><url><loc>${old}/wetbulb-temperature/</loc><lastmod>2026-09-13</lastmod></url></urlset>`],
+    ]);
+    for (const [pathname, body] of files) {
+      const target = path.join(sourceDir, pathname);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, body);
+    }
+    prepareWetBulbWatchAssets({ sourceDir, outputDir });
+    const app = createHonoPageRenderer();
+    const env = { CANONICAL_ORIGIN: origin, GOOGLE_ANALYTICS_ID: "", ASSETS: {
+      async fetch(request) {
+        const pathname = new URL(request.url).pathname;
+        if (!files.has(pathname)) return assets.fetch(request);
+        return new Response(fs.readFileSync(path.join(outputDir, pathname)), {
+          headers: { "content-type": pathname.endsWith(".xml") ? "application/xml" : "text/plain" },
+        });
+      },
+    } };
+    for (const [pathname, oldBody] of files) {
+      const response = await app.fetch(new Request(`${origin}${pathname}`), env);
+      assert.equal(response.status, 200, pathname);
+      const body = await response.text();
+      assert.equal(body, oldBody.replaceAll(old, origin), pathname);
+      assert.ok(!body.includes(old), pathname);
+    }
+    const city = "/wetbulb-temperature/andorra/encamp/vila";
+    const slashless = await app.fetch(new Request(`${origin}${city}?unit=c`), env);
+    assert.equal(slashless.status, 308);
+    assert.equal(slashless.headers.get("location"), `${origin}${city}/?unit=c`);
+    const notFound = await app.fetch(new Request(`${origin}/missing-page`, { headers: { accept: "text/html" } }), env);
+    assert.equal(notFound.status, 404);
+    assert.equal(notFound.headers.get("content-type"), "text/html; charset=UTF-8");
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
 });
