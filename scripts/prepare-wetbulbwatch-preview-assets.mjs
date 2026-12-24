@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+/** Copy an existing renderer build into an isolated, unbound new-origin preview. */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const OLD = "https://www.wetbulb35.com";
+const NEW = "https://www.wetbulbwatch.com";
+
+export function prepareWetBulbWatchAssets({
+  sourceDir = path.join(root, "worker-assets"),
+  outputDir = path.join(root, "worker-assets-wetbulbwatch"),
+} = {}) {
+  const source = path.resolve(sourceDir);
+  const output = path.resolve(outputDir);
+  if (output === source || output.startsWith(`${source}${path.sep}`) || source.startsWith(`${output}${path.sep}`)) {
+    throw new Error("Preview output must be separate from the source assets");
+  }
+  if (fs.existsSync(output)) throw new Error(`Preview output already exists: ${output}`);
+  const index = path.join(source, "sitemap.xml");
+  const robots = path.join(source, "robots.txt");
+  const members = path.join(source, "sitemaps");
+  if (![index, robots, members].every((entry) => fs.existsSync(entry)) || !fs.statSync(members).isDirectory()) {
+    throw new Error("Source assets missing sitemap.xml, sitemaps/, or robots.txt; build renderer assets first");
+  }
+  const names = fs.readdirSync(members).filter((name) => name.endsWith(".xml"));
+  if (!names.length) throw new Error("Source assets missing sitemap members");
+  const indexText = fs.readFileSync(index, "utf8");
+  const robotsText = fs.readFileSync(robots, "utf8");
+  if (!indexText.includes(OLD) || !robotsText.includes(`Sitemap: ${OLD}/sitemap.xml`)) {
+    throw new Error("Source sitemap or robots missing expected old origin");
+  }
+  for (const name of names) {
+    if (!indexText.includes(`${OLD}/sitemaps/${name}`)) throw new Error(`Sitemap index missing ${name}`);
+    if (!fs.readFileSync(path.join(members, name), "utf8").includes(OLD)) {
+      throw new Error(`Sitemap member missing expected old origin: ${name}`);
+    }
+  }
+  const staging = fs.mkdtempSync(path.join(path.dirname(output), ".wetbulbwatch-preview-"));
+  try {
+    fs.cpSync(source, staging, { recursive: true });
+    for (const file of ["sitemap.xml", "robots.txt", ...names.map((name) => `sitemaps/${name}`)]) {
+      const target = path.join(staging, file);
+      fs.writeFileSync(target, fs.readFileSync(target, "utf8").replaceAll(OLD, NEW));
+    }
+    fs.renameSync(staging, output);
+  } finally {
+    if (fs.existsSync(staging)) fs.rmSync(staging, { recursive: true, force: true });
+  }
+  return { output, sitemapMembers: names.length };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  console.log(JSON.stringify(prepareWetBulbWatchAssets()));
+}

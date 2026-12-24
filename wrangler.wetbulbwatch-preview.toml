@@ -1,6 +1,6 @@
 # Local-only migration candidate. Never deploy this file or bind a domain without separate approval.
-# Preview assets must be prepared independently; current worker-assets/public sitemaps and
-# robots.txt still name www.wetbulb35.com and must be regenerated before any cutover.
+# Build worker-assets first, then run scripts/prepare-wetbulbwatch-preview-assets.mjs.
+# The generated preview directory is never shared with the production Worker.
 name = "wetbulbwatch-migration-local-preview"
 main = "workers/hono-page-renderer.mjs"
 compatibility_date = "2026-09-08"
@@ -8,7 +8,7 @@ workers_dev = false
 preview_urls = false
 
 [assets]
-directory = "worker-assets"
+directory = "worker-assets-wetbulbwatch"
 binding = "ASSETS"
 run_worker_first = true
 
