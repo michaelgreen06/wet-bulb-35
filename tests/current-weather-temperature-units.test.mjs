@@ -80,6 +80,30 @@ test("recent current-weather observations do not display a stale-data warning", 
   dom.window.close();
 });
 
+test("failed current-weather request replaces the misleading loading message with an error state", async () => {
+  const dom = new JSDOM(pageHtml(city, { forecastEnabled: false }), {
+    url: "https://www.wetbulb35.com/wetbulb-temperature/united-states/texas/houston/",
+    runScripts: "outside-only",
+  });
+  let requests = 0;
+  dom.window.fetch = async (url) => {
+    if (url.startsWith("/api/weather?")) requests++;
+    return { ok: false, status: 503, json: async () => ({ error: "unavailable" }) };
+  };
+  dom.window.eval(clientRuntimeSource());
+  const widget = dom.window.document.querySelector("[data-weather-widget]");
+  for (let i = 0; i < 20 && widget.querySelector("[data-weather-status]").textContent !== "Unavailable"; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  assert.equal(widget.querySelector("[data-weather-status]").textContent, "Unavailable");
+  assert.equal(widget.querySelector("[data-weather-grid]").hidden, true);
+  assert.equal(widget.querySelector("[data-weather-error]").hidden, false);
+  assert.match(widget.querySelector("[data-weather-error]").textContent, /Failed to refresh weather data/);
+  assert.equal(widget.querySelector("[data-weather-updated]").textContent, "Weather unavailable");
+  assert.equal(requests, 1, "failure presentation must not trigger another provider request");
+  dom.window.close();
+});
+
 test("current weather honors a stored Fahrenheit preference on a Celsius-locale visit", async () => {
   const { dom } = await run("F", "fr-FR");
   assert.equal(dom.window.document.querySelector("[data-weather-wetbulb]").textContent, "86.72°F");
