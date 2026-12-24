@@ -69,9 +69,9 @@ test("non-Popular pages render only the climate values that passed generation ga
   const both = pageHtml({ ...city, climate: expandClimate([26, 0], [cellRow]) });
   const section = climateSection(both);
   assert.match(section, /Boulder and the surrounding area have a cold, no dry season, warm summer climate classification \(Dfb\)\./);
-  assert.match(section, /July is predicted to be the highest wet bulb month for Boulder, Colorado, with a mean wet bulb temperature of 12\.8 °C\./);
+  assert.match(section, /July is predicted to be the highest wet bulb month for Boulder, Colorado, with a mean wet bulb temperature of <span data-temperature-c="12\.8" data-temperature-digits="1">12\.8 °C<\/span>\./);
   assert.match(section, /<caption[^>]*>Monthly mean wet bulb temperatures for Boulder, Colorado/);
-  assert.match(section, /<th scope="row"[^>]*>January<\/th><td[^>]*>-6\.1 °C<\/td>/);
+  assert.match(section, /<th scope="row"[^>]*>January<\/th><td[^>]*><span data-temperature-c="-6\.1" data-temperature-digits="1">-6\.1 °C<\/span><\/td>/);
   assert.doesNotMatch(section, /IANA timezone|Approximate elevation/);
   assert.doesNotMatch(both, /wetbulb temperatures|wet-bulb/i);
   assert.match(both, /href="#source-note-koppen"[^>]*>1<\/a>/);
