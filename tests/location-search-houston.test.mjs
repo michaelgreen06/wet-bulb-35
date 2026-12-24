@@ -11,6 +11,10 @@ async function searchPage() {
     { label: "Houston, British Columbia, Canada", url: "#canada" },
     { label: "Houston, Missouri, United States", url: "#missouri" },
     { label: "Houston, Texas, United States", url: "#texas" },
+    { label: "Albany, Western Australia, Australia", url: "#australia" },
+    { label: "Albany, New York, United States", url: "#new-york" },
+    { label: "Portland, Victoria, Australia", url: "#victoria" },
+    { label: "Portland, Oregon, United States", url: "#oregon" },
   ] });
   dom.window.eval(clientRuntimeSource({ placesApiKey: "" }));
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -27,6 +31,20 @@ test("bare Houston prioritizes Texas regardless of directory ordering", async ()
       else dom.window.document.querySelector("form").dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
       assert.equal(dom.window.location.hash, "#texas");
     } finally { dom.window.close(); }
+  }
+});
+
+test("US state abbreviations resolve exact city/state/country, not the first same-name result", async () => {
+  for (const [query, expected] of [["Albany, NY", "#new-york"], ["Portland, OR", "#oregon"]]) {
+    for (const viaButton of [false, true]) {
+      const dom = await searchPage();
+      try {
+        dom.window.document.querySelector("[data-search-input]").value = query;
+        if (viaButton) dom.window.document.querySelector("button").click();
+        else dom.window.document.querySelector("form").dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
+        assert.equal(dom.window.location.hash, expected, query);
+      } finally { dom.window.close(); }
+    }
   }
 });
 
