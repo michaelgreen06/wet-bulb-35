@@ -3,7 +3,7 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { clientRuntimeSource } from "../lib/page-renderer.mjs";
 
-async function searchPage() {
+async function searchPage(placesApiKey = "") {
   const dom = new JSDOM('<form data-search-form><input data-search-input><button type="submit">Search</button><p class="sr-only" data-search-status></p></form>', {
     runScripts: "outside-only", url: "https://www.wetbulb35.com/",
   });
@@ -17,7 +17,7 @@ async function searchPage() {
     { label: "Portland, Oregon, United States", url: "#oregon" },
     { label: "Portland, Maine, United States", url: "#maine" },
   ] });
-  dom.window.eval(clientRuntimeSource({ placesApiKey: "" }));
+  dom.window.eval(clientRuntimeSource({ placesApiKey }));
   await new Promise((resolve) => setTimeout(resolve, 0));
   return dom;
 }
@@ -113,6 +113,23 @@ test("search feedback is announced and actionable errors stay visible", async ()
       assert.equal(status.classList.contains("sr-only"), true);
     } finally { dom.window.close(); }
   }
+});
+
+test("late Places readiness does not erase visible static-search guidance", async () => {
+  const dom = await searchPage("test-public-key");
+  try {
+    const input = dom.window.document.querySelector("[data-search-input]");
+    const status = dom.window.document.querySelector("[data-search-status]");
+    input.dispatchEvent(new dom.window.Event("focus"));
+    input.value = "Portland, United States";
+    dom.window.document.querySelector("form").dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
+    assert.match(status.textContent, /specify.*state or country/i);
+    dom.window.google = { maps: { places: { Autocomplete: class { addListener() {} } } } };
+    dom.window.__wetBulbGooglePlacesReady();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.match(status.textContent, /specify.*state or country/i);
+    assert.equal(status.classList.contains("sr-only"), false);
+  } finally { dom.window.close(); }
 });
 
 test("Houston, TX resolves to the Texas city on Enter and Search button", async () => {
