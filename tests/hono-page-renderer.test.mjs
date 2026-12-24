@@ -204,9 +204,17 @@ test("Hono renderer matches immutable pre-extraction golden hashes", { timeout: 
     for (const page of goldenEvidence.pages) {
       const result = await html(app, page.route, { ASSETS: assets });
       const tagCount = result.body.split(passiveSignalsTag).length - 1;
-      // Keep the immutable pre-extraction goldens; remove only the added head line for the historical comparison.
-      const historicalHtml = result.body.replace(`  ${passiveSignalsTag}\n`, "");
-      if (result.response.status !== 200 || tagCount !== 1 || normalizedSha256(historicalHtml) !== page.sha256) mismatches.push(page.route);
+      // Keep pre-extraction goldens; undo only the intentional additive head and weather-unit markup.
+      const weatherControl = '<div class="mb-4 flex justify-end"><label class="inline-flex items-center gap-2 text-sm font-semibold text-gray-700">Temperature unit <select aria-label="Temperature unit" data-temperature-unit-control class="rounded border border-gray-400 bg-white px-2 py-1"><option value="C">°C</option><option value="F">°F</option></select></label></div>';
+      const weatherControlLine = `    ${weatherControl}\n`;
+      const controlCount = result.body.split(weatherControlLine).length - 1;
+      let historicalHtml = result.body.replace(`  ${passiveSignalsTag}\n`, "");
+      if (controlCount) {
+        historicalHtml = historicalHtml.replace(weatherControlLine, "")
+          .replace(' data-weather-wetbulb data-temperature-digits="2"', ' data-weather-wetbulb')
+          .replace(' data-weather-temp data-temperature-digits="2"', ' data-weather-temp');
+      }
+      if (result.response.status !== 200 || tagCount !== 1 || (result.body.includes('data-weather-widget') && controlCount !== 1) || normalizedSha256(historicalHtml) !== page.sha256) mismatches.push(page.route);
     }
     assert.deepEqual(mismatches, ["/wetbulb-temperature/"]);
     assert.equal(goldenEvidence.pages.filter((page) => page.type === "country-ordering-sensitive").length, 11);
