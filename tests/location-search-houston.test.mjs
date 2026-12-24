@@ -95,6 +95,26 @@ test("ambiguous bare city names ask for a region rather than selecting directory
   }
 });
 
+test("search feedback is announced and actionable errors stay visible", async () => {
+  for (const query of ["", "Not a real city 12345", "Portland, United States"]) {
+    const dom = await searchPage();
+    try {
+      const input = dom.window.document.querySelector("[data-search-input]");
+      const status = dom.window.document.querySelector("[data-search-status]");
+      input.value = query;
+      dom.window.document.querySelector("form").dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
+      assert.equal(status.getAttribute("role"), "status");
+      assert.equal(status.getAttribute("aria-live"), "polite");
+      assert.equal(status.classList.contains("sr-only"), false, query);
+      assert.ok(status.textContent.length > 0, query);
+      input.value = "Houston, TX";
+      input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+      assert.equal(status.textContent, "", "old feedback should clear when the query changes");
+      assert.equal(status.classList.contains("sr-only"), true);
+    } finally { dom.window.close(); }
+  }
+});
+
 test("Houston, TX resolves to the Texas city on Enter and Search button", async () => {
   for (const viaButton of [false, true]) {
     const dom = await searchPage();
