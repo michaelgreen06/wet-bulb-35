@@ -17,6 +17,19 @@ async function searchPage() {
   return dom;
 }
 
+test("bare Houston prioritizes Texas regardless of directory ordering", async () => {
+  for (const viaButton of [false, true]) {
+    const dom = await searchPage();
+    try {
+      const input = dom.window.document.querySelector("[data-search-input]");
+      input.value = "Houston";
+      if (viaButton) dom.window.document.querySelector("button").click();
+      else dom.window.document.querySelector("form").dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
+      assert.equal(dom.window.location.hash, "#texas");
+    } finally { dom.window.close(); }
+  }
+});
+
 test("Houston, TX resolves to the Texas city on Enter and Search button", async () => {
   for (const viaButton of [false, true]) {
     const dom = await searchPage();
