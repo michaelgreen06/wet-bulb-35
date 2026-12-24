@@ -132,6 +132,32 @@ test("late Places readiness does not erase visible static-search guidance", asyn
   } finally { dom.window.close(); }
 });
 
+test("failed search-index load keeps Enter and button submissions on-page with visible retry guidance", async () => {
+  for (const failure of ["http", "network"]) {
+    for (const viaButton of [false, true]) {
+      const dom = new JSDOM('<form data-search-form><input data-search-input><button type="submit">Search</button><p class="sr-only" data-search-status></p></form>', {
+        runScripts: "outside-only", url: "https://www.wetbulb35.com/",
+      });
+      try {
+        dom.window.fetch = async () => {
+          if (failure === "network") throw new Error("offline");
+          return { ok: false, status: 503 };
+        };
+        dom.window.eval(clientRuntimeSource());
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        dom.window.document.querySelector("input").value = "Houston, TX";
+        const form = dom.window.document.querySelector("form");
+        if (viaButton) dom.window.document.querySelector("button").click();
+        else assert.equal(form.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })), false);
+        const status = dom.window.document.querySelector("[data-search-status]");
+        assert.match(status.textContent, /directory.*unavailable.*try again/i);
+        assert.equal(status.classList.contains("sr-only"), false);
+        assert.equal(dom.window.location.pathname, "/");
+      } finally { dom.window.close(); }
+    }
+  }
+});
+
 test("Houston, TX resolves to the Texas city on Enter and Search button", async () => {
   for (const viaButton of [false, true]) {
     const dom = await searchPage();

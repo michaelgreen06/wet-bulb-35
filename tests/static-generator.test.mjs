@@ -249,7 +249,7 @@ test("client runtime lazy-loads Google Places only when a public key is provided
   assert.doesNotMatch(withoutKey, /maps\.googleapis\.com\/maps\/api\/js/);
   assert.match(withoutKey, /Google Places search is unavailable/);
   assert.match(withoutKey, /Static directory search is still available/);
-  assert.match(withoutKey, /searchIndexPromise\.then\(bindSearch\)/);
+  assert.match(withoutKey, /searchIndexPromise\.then\(bindSearch, \(\) => bindSearch\(null\)\)/);
 
   const withKey = clientRuntimeSource({ placesApiKey: "public-test-key" });
   assert.match(withKey, /const googlePlacesApiKey = "public-test-key"/);
@@ -346,7 +346,7 @@ test("generateStaticSite writes expected routes and valid internal assets", () =
   const generatedJs = fs.readFileSync(path.join(result.outDir, "assets/app.js"), "utf8");
   assert.match(generatedJs, /const googlePlacesApiKey = "public-test-key"/);
   assert.match(generatedJs, /maps\.googleapis\.com\/maps\/api\/js/);
-  assert.match(generatedJs, /searchIndexPromise\.then\(bindSearch\)/);
+  assert.match(generatedJs, /searchIndexPromise\.then\(bindSearch, \(\) => bindSearch\(null\)\)/);
 
   const homeHtml = fs.readFileSync(path.join(result.outDir, "index.html"), "utf8");
   assert.match(homeHtml, /googletagmanager\.com\/gtag\/js\?id=G-STATIC123/);
