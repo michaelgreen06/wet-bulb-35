@@ -60,6 +60,13 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(published.acquire_and_ingest(directory, opener=opener), target)
             self.assertEqual(len(list(directory.rglob("*.json.gz"))), 1)
 
+    def test_public_acquisition_requires_explicit_existing_scratch(self):
+        with tempfile.TemporaryDirectory() as folder:
+            missing = Path(folder) / "missing-scratch"
+            with patch.dict("os.environ", {"TMPDIR": str(missing)}), self.assertRaises(ValueError):
+                published.acquire_and_ingest(Path(folder) / "archive", opener=lambda request, timeout: self.fail("network must not run"))
+            self.assertFalse((Path(folder) / "archive").exists())
+
     def test_public_acquisition_fails_closed_on_redirect_error_or_oversize(self):
         class Response(io.BytesIO):
             headers = {"content-type": "application/json"}

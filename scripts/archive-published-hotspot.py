@@ -6,6 +6,7 @@ This is not scheduled by the sprint; scheduling requires separate restore/size c
 """
 import argparse
 import importlib.util
+import os
 import shutil
 import tempfile
 import urllib.request
@@ -30,6 +31,12 @@ def first_party_open(request, timeout):
 
 def acquire_and_ingest(directory: Path, opener=first_party_open):
     """Fail closed on HTTP errors/redirects, malformed or oversized responses."""
+    scratch_value = os.environ.get("TMPDIR")
+    if not scratch_value:
+        raise ValueError("an explicit TMPDIR scratch directory is required")
+    scratch = Path(scratch_value)
+    if not scratch.is_dir() or scratch.is_symlink():
+        raise ValueError("TMPDIR scratch directory must exist and not be a symlink")
     # The public CDN currently rejects Python's default urllib User-Agent (403).
     request = urllib.request.Request(SNAPSHOT_URL, headers={"Accept": "application/json", "User-Agent": "curl/8.5.0"}, method="GET")
     with opener(request, timeout=15) as response:
@@ -43,10 +50,9 @@ def acquire_and_ingest(directory: Path, opener=first_party_open):
     if len(content) > archive.MAX_INPUT_BYTES:
         raise ValueError("published snapshot exceeds input limit")
     # Input is transient and never retained as a second uncompressed archive.
-    scratch = Path(tempfile.gettempdir())
     if shutil.disk_usage(scratch).free - len(content) < archive.MIN_FREE_BYTES:
         raise ValueError("download staging would breach the free-space floor")
-    with tempfile.TemporaryDirectory(prefix="hotspot-archive-") as folder:
+    with tempfile.TemporaryDirectory(prefix="hotspot-archive-", dir=scratch) as folder:
         source = Path(folder) / "snapshot.json"
         source.write_bytes(content)
         return archive.ingest(source, Path(directory))

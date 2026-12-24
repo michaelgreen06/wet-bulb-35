@@ -35,6 +35,7 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(service["Unit"]["StartLimitBurst"], "3")
         self.assertEqual(service["Service"]["StandardOutput"], "journal")
         self.assertEqual(service["Service"]["StandardError"], "journal")
+        self.assertEqual(service["Service"]["Environment"], "TMPDIR=%h/.hermes/cache/scratch")
         self.assertNotIn("cron", command.lower())
 
 

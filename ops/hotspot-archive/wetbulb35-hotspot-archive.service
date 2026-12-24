@@ -5,6 +5,7 @@ StartLimitBurst=3
 
 [Service]
 Type=oneshot
+Environment=TMPDIR=%h/.hermes/cache/scratch
 ExecStart=/usr/bin/flock -n %t/wetbulb35-hotspot-archive.lock /usr/bin/python3 %h/.local/lib/wetbulb35-archive/archive-published-hotspot.py %h/.local/share/wetbulb35/forecast-archive
 Restart=on-failure
 RestartSec=1h

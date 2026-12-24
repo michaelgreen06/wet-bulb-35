@@ -18,7 +18,7 @@ systemctl --user daemon-reload
 systemctl --user cat wetbulb35-hotspot-archive.service wetbulb35-hotspot-archive.timer
 ```
 
-The installer copies both Python files and both units into stable user-local paths. It refuses conflicting files, can be rerun with identical files, and does **not** create an archive directory or start a timer. If the service or timer already exists and differs, stop: inspect/backup it before considering replacement. Do not install updates while the timer is running. The service's lock and 3-starts/24h limit constrain duplicate work and retries. The timer runs daily at 09:00 UTC, with a single persistent catch-up when resumed.
+The installer copies both Python files and both units into stable user-local paths. It refuses conflicting files, can be rerun with identical files, and does **not** create an archive directory or start a timer. The service sets `TMPDIR=%h/.hermes/cache/scratch`; this directory must exist as a real directory before activation, because acquisition fails closed rather than falling back to the system temporary directory. If the service or timer already exists and differs, stop: inspect/backup it before considering replacement. Do not install updates while the timer is running. The service's lock and 3-starts/24h limit constrain duplicate work and retries. The timer runs daily at 09:00 UTC, with a single persistent catch-up when resumed.
 
 Before enabling: perform a scratch-only real snapshot round-trip with the installed scripts, check its source attribution and the complete Top 50 with the restore command below, check actual compressed size and annual estimate (`compressed bytes × 365`), confirm the 2 GiB cap and 10 GiB free floor, and verify the first-party endpoint is still R2-backed and requires no additional weather-provider request. Confirm there are no external storage/database or production website changes. Record the dated scratch result, available disk, archive destination and rollback path. Only then, under the sprint's narrow archive-activation approval:
 
@@ -47,7 +47,7 @@ Rollback only this archive (not sprint or website):
 ```sh
 systemctl --user disable --now wetbulb35-hotspot-archive.timer
 systemctl --user stop wetbulb35-hotspot-archive.service
-systemctl --user reset-failed wetbulb35-hotspot-archive.service
+systemctl --user reset-failed wetbulb35-hotspot-archive.service  # only if loaded; not applicable before the first run
 systemctl --user is-active wetbulb35-hotspot-archive.timer  # expect inactive
 ```
 
