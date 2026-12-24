@@ -16,7 +16,7 @@ const forecast = {
 const conditions = { location: { name: "Houston", lat: 29.7, lng: -95.3 }, weather: { temperature: 26, humidity: 50, wetBulb: 19, timestamp: Date.now() } };
 const json = (status, value) => ({ status, ok: status >= 200 && status < 300, json: async () => value });
 
-async function run({ challenge = true, challengeWeather = false, reject = false, scriptFails = false } = {}) {
+async function run({ challenge = true, challengeWeather = false, reject = false, scriptFails = false, forecastPayload = forecast } = {}) {
   const html = pageHtml(city, { forecastEnabled: true });
   const dom = new JSDOM(html.replace('<script src="/assets/app.js" defer></script>', ""), { url: `https://www.wetbulb35.com${path}`, runScripts: "outside-only", pretendToBeVisual: true });
   const { window } = dom;
@@ -49,7 +49,7 @@ async function run({ challenge = true, challengeWeather = false, reject = false,
     if (challenge && !verified && !options.headers?.["x-weather-turnstile"]) return json(403, { code: "verification_required", sitekey: "public-key" });
     if (reject) return json(403, { code: "verification_failed" });
     if (options.headers?.["x-weather-turnstile"]) verified = true;
-    return json(200, forecast);
+    return json(200, forecastPayload);
   };
   window.eval(clientRuntimeSource());
   for (let i = 0; i < 50; i++) {
@@ -86,6 +86,15 @@ test("simultaneous cold weather and forecast requests share one browser verifica
   assert.equal(document.querySelector("[data-weather-status]")?.textContent, "Live");
   assert.equal(document.querySelectorAll("[data-forecast-days] > div").length, 5);
   assert.equal(calls.filter((call) => call.options.headers?.["x-weather-turnstile"]).length, 0);
+});
+
+test("invalid later forecast day shows an error without partial forecast cards", async () => {
+  const forecastPayload = { ...forecast, days: [...forecast.days.slice(0, 3), { date: "2026-09-23", maximumWetBulbC: null, peakLocalTime: null }, forecast.days[4]] };
+  const { document, calls } = await run({ challenge: false, forecastPayload });
+  assert.equal(calls.length, 1, "invalid response must not trigger another provider request");
+  assert.equal(document.querySelector("[data-forecast-status]").textContent, "Unavailable");
+  assert.equal(document.querySelector("[data-forecast-error]").hidden, false);
+  assert.equal(document.querySelectorAll("[data-forecast-days] > div").length, 0, "a partial forecast is misleading");
 });
 
 test("a failed or blocked challenge does not loop or expose a provider request", async () => {
