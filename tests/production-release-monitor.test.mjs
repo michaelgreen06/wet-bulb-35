@@ -134,6 +134,28 @@ test("release monitor detects health, failure, rollback eligibility, and stale m
   }
 });
 
+test("old-domain monitor must not be reused unchanged for new-canonical migration", async () => {
+  const mock = await fixture();
+  try {
+    // Simulate a migrated HTML/robots surface while the existing release
+    // monitor still controls the old Worker and its rollback version.
+    const fetchImpl = async (url, options) => {
+      const response = await fetch(url, options);
+      const pathname = new URL(url).pathname;
+      if (options.method === "HEAD" || !response.ok || (!pathname.startsWith("/wetbulb-temperature/") && pathname !== "/" && pathname !== "/robots.txt")) return response;
+      const migrated = (await response.text()).replaceAll("https://www.wetbulb35.com", "https://www.wetbulbwatch.com");
+      return new Response(migrated, { status: response.status, headers: response.headers });
+    };
+    const result = await runReleaseChecks({ ...optionsFor(mock), fetchImpl });
+    assert.equal(result.status, "critical_failure");
+    assert.equal(result.rollbackEligible, true);
+    assert.ok(result.criticalFailures.some((failure) => failure.startsWith("home:")));
+    assert.ok(result.criticalFailures.some((failure) => failure.startsWith("robots:")));
+    const checklist = fs.readFileSync(path.join(root, "docs/wetbulbwatch-migration-checklist.md"), "utf8");
+    assert.match(checklist, /old-domain monitor can trigger an automatic rollback/i);
+  } finally { mock.server.close(); }
+});
+
 test("custom-domain selection requires one exact certified production binding", () => {
   const exact = { id: "domain-1", hostname: "www.wetbulb35.com", service: "wetbulb35-weather-production", environment: "production", cert_id: "cert-1" };
   assert.equal(selectCustomDomainBinding([exact]).healthy, true);
