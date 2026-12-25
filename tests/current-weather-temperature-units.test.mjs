@@ -121,6 +121,8 @@ test("failed current-weather request replaces the misleading loading message wit
   assert.equal(widget.querySelector("[data-weather-status]").textContent, "Unavailable");
   assert.equal(widget.querySelector("[data-weather-grid]").hidden, true);
   assert.equal(widget.querySelector("[data-weather-error]").hidden, false);
+  assert.equal(widget.querySelector("[data-weather-status]").classList.contains("sr-only"), true,
+    "the visible error replaces the loading label");
   assert.match(widget.querySelector("[data-weather-error]").textContent, /Failed to refresh weather data/);
   assert.equal(widget.querySelector("[data-weather-updated]").textContent, "Weather unavailable");
   assert.equal(requests, 1, "failure presentation must not trigger another provider request");
@@ -241,6 +243,8 @@ test("changing location hides the previous reading while new weather is loading"
   }
   assert.equal(widget.querySelector("[data-weather-status]").textContent, "Loading");
   assert.equal(widget.querySelector("[data-weather-grid]").hidden, true, "old location's weather must not appear as current while the next request is in flight");
+  assert.equal(widget.querySelector("[data-weather-status]").classList.contains("sr-only"), false,
+    "loading must remain visible when the reading grid (including its updated text) is hidden");
   assert.equal(requests, 1);
   finishRequest({ ok: true, status: 200, json: async () => ({ ...weather, location: { name: "Current Location", lat: 30, lng: -97 } }) });
   for (let i = 0; i < 20 && widget.querySelector("[data-weather-grid]").hidden; i++) {
@@ -248,6 +252,8 @@ test("changing location hides the previous reading while new weather is loading"
   }
   assert.equal(widget.querySelector("[data-weather-grid]").hidden, false);
   assert.equal(widget.querySelector("[data-weather-location]").textContent, "Current Location");
+  assert.equal(widget.querySelector("[data-weather-status]").classList.contains("sr-only"), true,
+    "the loading label should disappear after the reading arrives");
   dom.window.close();
 });
 
