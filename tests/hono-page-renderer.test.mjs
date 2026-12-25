@@ -211,14 +211,15 @@ test("Hono renderer matches immutable pre-extraction golden hashes", { timeout: 
       const controlCount = result.body.split(weatherControlLine).length - 1;
       let historicalHtml = result.body.replace(`  ${passiveSignalsTag}\n`, "");
       if (controlCount) {
-        const loadingStatus = '<p class="text-sm text-gray-600" data-weather-status>Loading weather…</p>';
-        const lookupStatus = '<p class="text-sm text-gray-600" data-weather-status>Search or use your current location to load weather.</p>';
+        const loadingStatus = '<p class="text-sm text-gray-600" data-weather-status role="status">Loading weather…</p>';
+        const lookupStatus = '<p class="text-sm text-gray-600" data-weather-status role="status">Search or use your current location to load weather.</p>';
         const initialStatusCount = result.body.split(loadingStatus).length - 1 + result.body.split(lookupStatus).length - 1;
         assert.equal(initialStatusCount, 1, `weather status count on ${page.route}`);
         historicalHtml = historicalHtml.replace(loadingStatus, '<p class="sr-only" data-weather-status>Idle</p>')
           .replace(lookupStatus, '<p class="sr-only" data-weather-status>Idle</p>')
           .replace('<p class="sr-only" data-weather-coordinates>Search or use your current location to load weather.</p>', '<p class="text-sm text-gray-600" data-weather-coordinates>Search or use your current location to load weather.</p>')
           .replace(' data-weather-grid hidden>', ' data-weather-grid>')
+          .replace(' data-weather-error role="alert" hidden>', ' data-weather-error hidden>')
           .replace(weatherControlLine, "")
           .replace(' data-weather-wetbulb data-temperature-digits="2"', ' data-weather-wetbulb')
           .replace(' data-weather-temp data-temperature-digits="2"', ' data-weather-temp')

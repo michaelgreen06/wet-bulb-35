@@ -218,6 +218,15 @@ test("server-rendered weather hides placeholder cards until the first reading ar
   assert.equal(widget.querySelector("[data-weather-status]").textContent, "Loading weather…");
 });
 
+test("weather loading and failures expose distinct accessible announcements", () => {
+  const dom = new JSDOM(pageHtml(city, { forecastEnabled: false }));
+  const widget = dom.window.document.querySelector("[data-weather-widget]");
+  assert.equal(widget.querySelector("[data-weather-status]").getAttribute("role"), "status");
+  assert.equal(widget.querySelector("[data-weather-error]").getAttribute("role"), "alert");
+  assert.equal(widget.querySelector("[data-weather-error]").hidden, true);
+  dom.window.close();
+});
+
 test("weather lookup starts with location guidance instead of blank reading cards", () => {
   const doc = new JSDOM(pageHtml(city, { forecastEnabled: false })).window.document;
   const widget = doc.querySelector("[data-weather-widget]");
