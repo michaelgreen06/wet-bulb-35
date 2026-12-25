@@ -210,6 +210,10 @@ test("Hono renderer matches immutable pre-extraction golden hashes", { timeout: 
       const weatherControlLine = `    ${weatherControl}\n`;
       const controlCount = result.body.split(weatherControlLine).length - 1;
       let historicalHtml = result.body.replace(`  ${passiveSignalsTag}\n`, "");
+      const compactHeader = '<header class="text-center">';
+      const compactHeaderCount = result.body.split(compactHeader).length - 1;
+      assert.ok(compactHeaderCount <= 1, `site header count on ${page.route}`);
+      if (compactHeaderCount) historicalHtml = historicalHtml.replace(compactHeader, '<header class="text-center mb-8">');
       if (result.body.includes('data-forecast-widget')) {
         assert.equal(result.body.split(' data-forecast-status role="status">').length - 1, 1, `forecast status count on ${page.route}`);
         assert.equal(result.body.split(' data-forecast-error role="alert" hidden>').length - 1, 1, `forecast error count on ${page.route}`);
