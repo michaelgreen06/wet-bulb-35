@@ -204,13 +204,22 @@ test("Hono renderer matches immutable pre-extraction golden hashes", { timeout: 
     for (const page of goldenEvidence.pages) {
       const result = await html(app, page.route, { ASSETS: assets });
       const tagCount = result.body.split(passiveSignalsTag).length - 1;
-      // Keep pre-extraction goldens; undo only the intentional additive head and weather-unit markup.
+      // Keep pre-extraction goldens; undo only the intentional additive head, weather-unit markup,
+      // and initial loading/idle presentation. Do not update the historical hashes.
       const weatherControl = '<div class="mb-4 flex justify-end"><label class="inline-flex items-center gap-2 text-sm font-semibold text-gray-700">Temperature unit <select aria-label="Temperature unit" data-temperature-unit-control class="rounded border border-gray-400 bg-white px-2 py-1"><option value="C">°C</option><option value="F">°F</option></select></label></div>';
       const weatherControlLine = `    ${weatherControl}\n`;
       const controlCount = result.body.split(weatherControlLine).length - 1;
       let historicalHtml = result.body.replace(`  ${passiveSignalsTag}\n`, "");
       if (controlCount) {
-        historicalHtml = historicalHtml.replace(weatherControlLine, "")
+        const loadingStatus = '<p class="text-sm text-gray-600" data-weather-status>Loading weather…</p>';
+        const lookupStatus = '<p class="text-sm text-gray-600" data-weather-status>Search or use your current location to load weather.</p>';
+        const initialStatusCount = result.body.split(loadingStatus).length - 1 + result.body.split(lookupStatus).length - 1;
+        assert.equal(initialStatusCount, 1, `weather status count on ${page.route}`);
+        historicalHtml = historicalHtml.replace(loadingStatus, '<p class="sr-only" data-weather-status>Idle</p>')
+          .replace(lookupStatus, '<p class="sr-only" data-weather-status>Idle</p>')
+          .replace('<p class="sr-only" data-weather-coordinates>Search or use your current location to load weather.</p>', '<p class="text-sm text-gray-600" data-weather-coordinates>Search or use your current location to load weather.</p>')
+          .replace(' data-weather-grid hidden>', ' data-weather-grid>')
+          .replace(weatherControlLine, "")
           .replace(' data-weather-wetbulb data-temperature-digits="2"', ' data-weather-wetbulb')
           .replace(' data-weather-temp data-temperature-digits="2"', ' data-weather-temp')
           .replace('class="grid grid-cols-1 sm:grid-cols-2 gap-4" data-weather-grid', 'class="grid grid-cols-2 gap-4" data-weather-grid')

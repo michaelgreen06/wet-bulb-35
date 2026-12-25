@@ -185,6 +185,22 @@ test("late initial weather cannot replace a newer current-location reading", asy
   dom.window.close();
 });
 
+test("server-rendered weather hides placeholder cards until the first reading arrives", () => {
+  const doc = new JSDOM(pageHtml({ ...city, latitude: 29.76, longitude: -95.37 }, { forecastEnabled: false })).window.document;
+  const widget = doc.querySelector("[data-weather-widget]");
+  assert.equal(widget.querySelector("[data-weather-grid]").hidden, true);
+  assert.equal(widget.querySelector("[data-weather-status]").classList.contains("sr-only"), false);
+  assert.equal(widget.querySelector("[data-weather-status]").textContent, "Loading weather…");
+});
+
+test("weather lookup starts with location guidance instead of blank reading cards", () => {
+  const doc = new JSDOM(pageHtml(city, { forecastEnabled: false })).window.document;
+  const widget = doc.querySelector("[data-weather-widget]");
+  assert.equal(widget.querySelector("[data-weather-grid]").hidden, true);
+  assert.equal(widget.querySelector("[data-weather-status]").classList.contains("sr-only"), false);
+  assert.match(widget.querySelector("[data-weather-status]").textContent, /Search or use your current location/);
+});
+
 test("late geolocation failure cannot hide a newer successful current-location reading", async () => {
   const { dom } = await run();
   const { window } = dom;

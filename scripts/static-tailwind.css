@@ -2,6 +2,9 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Tailwind's .grid can override the user-agent [hidden] rule; keep loading cards hidden. */
+[data-weather-grid][hidden] { display: none; }
+
 @layer components {
   [data-search-input] {
     color-scheme: light;
