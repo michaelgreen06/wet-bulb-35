@@ -43,7 +43,7 @@ export function prepareWetBulbWatchAssets({
     indexedNames.add(name);
   }
   for (const name of names) {
-    if (!indexText.includes(`${OLD}/sitemaps/${name}`)) throw new Error(`Sitemap index missing ${name}`);
+    if (!indexedNames.has(name)) throw new Error(`Sitemap index missing ${name}`);
     if (!fs.readFileSync(path.join(members, name), "utf8").includes(OLD)) {
       throw new Error(`Sitemap member missing expected old origin: ${name}`);
     }
