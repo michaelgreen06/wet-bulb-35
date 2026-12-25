@@ -96,6 +96,18 @@ test("invalid forecast calendar dates cannot normalize into misleading cards", a
   }
 });
 
+test("duplicate or skipped forecast days cannot appear as a complete five-day forecast", async () => {
+  for (const invalidDate of ["2026-09-21", "2026-09-24"]) {
+    const { dom, requests } = await run({ invalidDate });
+    const doc = dom.window.document;
+    assert.equal(doc.querySelector("[data-forecast-status]").textContent, "Unavailable");
+    assert.equal(doc.querySelector("[data-forecast-days]").children.length, 0);
+    assert.equal(doc.querySelector("[data-forecast-error]").hidden, false);
+    assert.equal(requests.filter((url) => url.startsWith("/api/forecast?")).length, 1);
+    dom.window.close();
+  }
+});
+
 test("old or future-dated forecast retrieval stays readable with a visible stale warning", async () => {
   for (const retrievedAt of ["2026-09-19T12:00:00Z", "2026-09-20T16:00:00Z"]) {
     const { dom, requests } = await run({ retrievedAt });
