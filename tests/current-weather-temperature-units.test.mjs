@@ -146,6 +146,31 @@ test("non-finite current-weather readings show an unavailable state instead of N
   }
 });
 
+test("waiting for location permission shows progress and cannot reveal an older pending weather response", async () => {
+  const dom = new JSDOM(pageHtml({ ...city, latitude: 29.76, longitude: -95.37 }, { forecastEnabled: false }), {
+    url: "https://www.wetbulb35.com/wetbulb-temperature/united-states/texas/houston/",
+    runScripts: "outside-only",
+  });
+  const { window } = dom;
+  let finishInitial;
+  window.fetch = async (url) => url.startsWith("/api/weather?")
+    ? new Promise((resolve) => { finishInitial = resolve; })
+    : { ok: true, status: 200, json: async () => [] };
+  window.navigator.geolocation = { getCurrentPosition() {} }; // Permission prompt remains open.
+  window.eval(clientRuntimeSource());
+  const widget = window.document.querySelector("[data-weather-widget]");
+  assert.equal(typeof finishInitial, "function");
+  window.document.querySelector("[data-current-location]").click();
+  assert.equal(widget.querySelector("[data-weather-grid]").hidden, true);
+  assert.equal(widget.querySelector("[data-weather-status]").textContent, "Finding your location…");
+  assert.equal(widget.querySelector("[data-weather-status]").classList.contains("sr-only"), false);
+  finishInitial({ ok: true, status: 200, json: async () => weather });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(widget.querySelector("[data-weather-status]").textContent, "Finding your location…");
+  assert.equal(widget.querySelector("[data-weather-grid]").hidden, true);
+  dom.window.close();
+});
+
 test("late initial weather cannot replace a newer current-location reading", async () => {
   const dom = new JSDOM(pageHtml({ ...city, latitude: 29.76, longitude: -95.37 }, { forecastEnabled: false }), {
     url: "https://www.wetbulb35.com/wetbulb-temperature/united-states/texas/houston/",
