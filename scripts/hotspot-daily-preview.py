@@ -10,6 +10,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import struct
 import subprocess
 import tempfile
@@ -56,11 +57,17 @@ def render(document):
     lines.extend([text(82, 939, attribution, 21),
                   text(82, 978, "Forecast, not observations · Values may change", 21, "#b6cadc"),
                   "</svg>"])
+    # Cron delivery parses MEDIA: directives from stdout. Never allow a
+    # location name from the processed feed to forge an attachment directive.
+    safe_place = re.sub(r"[\x00-\x1f\x7f]", " ", rows[0]["name"] + ", " + rows[0]["country"])
     caption = ("WetBulbWatch · Top 10 global wet bulb forecast (forecast, not observations)\n"
                f"Window: {window}\n"
-               f"Highest: {rows[0]['name']}, {rows[0]['country']} — {rows[0]['maximumWetBulbC']:.1f}°C\n"
+               f"Highest: {safe_place} — {rows[0]['maximumWetBulbC']:.1f}°C\n"
                f"Source: {attribution}; model initialized {document['discovery']['initialization']}. "
                "Forecasts may change; follow local heat guidance.")
+    # Provenance is also source data, not trusted text. Strip forged media
+    # directives across the whole caption before cron appends its one PNG.
+    caption = re.sub(r"(?i)media\s*:", "MEDIA∶", caption)
     return "\n".join(lines) + "\n", caption
 
 

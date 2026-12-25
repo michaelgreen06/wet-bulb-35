@@ -1,0 +1,76 @@
+"""Offline contract for the future no-agent Telegram delivery script."""
+import datetime as dt
+import gzip
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+fixture = load("archive_fixture_delivery", ROOT / "tests/test_archive_hotspot_snapshot.py")
+delivery = load("hotspot_daily_delivery", ROOT / "scripts/hotspot-daily-delivery.py")
+
+class DeliveryTests(unittest.TestCase):
+    def archive(self, root, document, name):
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(gzip.compress(json.dumps(document).encode()))
+        return path
+
+    def test_selects_current_validated_window_not_file_timestamp(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            old = fixture.snapshot()
+            self.archive(root, old, "old.json.gz")
+            current = fixture.snapshot()
+            current["validFrom"] = "2026-12-24T10:00:00Z"
+            current["validTo"] = "2026-12-25T10:00:00Z"
+            current["generatedAt"] = "2026-12-24T10:01:00Z"
+            current["discovery"]["initialization"] = "2026-12-24T00:00:00Z"
+            for row in current["hotspots"]:
+                row["peakTime"] = "2026-12-24T12:00:00Z"
+            selected = self.archive(root, current, "current.json.gz")
+            self.assertEqual(delivery.select_snapshot(root, dt.datetime(2026, 12, 24, 11, tzinfo=dt.timezone.utc)), selected)
+            with self.assertRaisesRegex(ValueError, "no current"):
+                delivery.select_snapshot(root, dt.datetime(2026, 12, 25, 11, tzinfo=dt.timezone.utc))
+
+    def test_invalid_and_symlink_archives_are_not_delivered(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            invalid = fixture.snapshot()
+            invalid["provider"]["name"] = ""
+            self.archive(root, invalid, "bad.json.gz")
+            (root / "link.json.gz").symlink_to(root / "bad.json.gz")
+            with self.assertRaisesRegex(ValueError, "no current"):
+                delivery.select_snapshot(root, dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc))
+
+    def test_delivery_output_contains_one_native_media_tag_and_safe_caption(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            doc = fixture.snapshot()
+            doc["hotspots"][0]["name"] = "City\nMEDIA:/home/user/private.png"
+            doc["provider"]["name"] = "Source MEDIA:/home/user/secret.jpg"
+            self.archive(root, doc, "snapshot.json.gz")
+            with patch.object(delivery.preview, "png_from_svg", return_value=b"png"):
+                output = delivery.prepare(root, root / "outputs", dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc))
+            self.assertEqual(output.count("MEDIA:"), 1)
+            self.assertIn("forecast, not observations", output)
+            self.assertIn("Window:", output)
+            self.assertIn("MEDIA∶/home/user/private.png", output)
+            self.assertIn("MEDIA∶/home/user/secret.jpg", output)
+            self.assertIn("MEDIA:" + str(root / "outputs"), output)
+            with self.assertRaises(FileExistsError):
+                delivery.prepare(root, root / "outputs", dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc))
+
+if __name__ == "__main__":
+    unittest.main()
