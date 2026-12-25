@@ -205,11 +205,17 @@ test("Hono renderer matches immutable pre-extraction golden hashes", { timeout: 
       const result = await html(app, page.route, { ASSETS: assets });
       const tagCount = result.body.split(passiveSignalsTag).length - 1;
       // Keep pre-extraction goldens; undo only the intentional additive head, weather-unit markup,
-      // and initial loading/idle presentation. Do not update the historical hashes.
+      // and initial loading/idle and accessible forecast presentation. Do not update historical hashes.
       const weatherControl = '<div class="mb-4 flex justify-end"><label class="inline-flex items-center gap-2 text-sm font-semibold text-gray-700">Temperature unit <select aria-label="Temperature unit" data-temperature-unit-control class="rounded border border-gray-400 bg-white px-2 py-1"><option value="C">°C</option><option value="F">°F</option></select></label></div>';
       const weatherControlLine = `    ${weatherControl}\n`;
       const controlCount = result.body.split(weatherControlLine).length - 1;
       let historicalHtml = result.body.replace(`  ${passiveSignalsTag}\n`, "");
+      if (result.body.includes('data-forecast-widget')) {
+        assert.equal(result.body.split(' data-forecast-status role="status">').length - 1, 1, `forecast status count on ${page.route}`);
+        assert.equal(result.body.split(' data-forecast-error role="alert" hidden>').length - 1, 1, `forecast error count on ${page.route}`);
+        historicalHtml = historicalHtml.replace(' data-forecast-status role="status">', ' data-forecast-status>')
+          .replace(' data-forecast-error role="alert" hidden>', ' data-forecast-error hidden>');
+      }
       if (controlCount) {
         const loadingStatus = '<p class="text-sm text-gray-600" data-weather-status role="status">Loading weather…</p>';
         const lookupStatus = '<p class="text-sm text-gray-600" data-weather-status role="status">Search or use your current location to load weather.</p>';

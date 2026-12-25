@@ -32,6 +32,15 @@ async function run({ unit = null, language = "en-US", noPeak = false, invalidPea
   return { dom, requests };
 }
 
+test("forecast loading and failures have accessible status and alert announcements", () => {
+  const dom = new JSDOM(pageHtml(city, { forecastEnabled: true }));
+  const widget = dom.window.document.querySelector("[data-forecast-widget]");
+  assert.equal(widget.querySelector("[data-forecast-status]").getAttribute("role"), "status");
+  assert.equal(widget.querySelector("[data-forecast-error]").getAttribute("role"), "alert");
+  assert.equal(widget.querySelector("[data-forecast-error]").hidden, true);
+  dom.window.close();
+});
+
 test("five-day forecast follows locale default and shared unit control without refetching", async () => {
   const { dom, requests } = await run();
   const doc = dom.window.document;
