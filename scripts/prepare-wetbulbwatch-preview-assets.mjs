@@ -48,6 +48,22 @@ export function prepareWetBulbWatchAssets({
       throw new Error(`Sitemap member missing expected old origin: ${name}`);
     }
   }
+  // Copied app assets are not rewritten: an absolute old-host URL here would
+  // quietly route preview visitors back to the old service.
+  const textAsset = /\.(?:m?js|css|json|map|svg|html|txt|xml|webmanifest)$/i;
+  const oldHostLink = /(?:https?:)?\/\/(?:www\.)?wetbulb35\.com(?=[/?#"'`\s<]|$)/i;
+  function checkCopiedAssets(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (file !== members) checkCopiedAssets(file);
+      } else if (entry.isFile() && file !== index && file !== robots && textAsset.test(entry.name)
+        && oldHostLink.test(fs.readFileSync(file, "utf8"))) {
+        throw new Error(`Old-host URL in copied asset: ${path.relative(source, file)}`);
+      }
+    }
+  }
+  checkCopiedAssets(source);
   const staging = fs.mkdtempSync(path.join(path.dirname(output), ".wetbulbwatch-preview-"));
   try {
     fs.cpSync(source, staging, { recursive: true });

@@ -68,6 +68,29 @@ test("preview preparation fails closed for incomplete assets and does not create
   }
 });
 
+test("preview preparation refuses a copied static asset linking back to the old host", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-static-link-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.mkdirSync(path.join(source, "assets"));
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>`);
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    const link = `const endpoint = "${OLD}/api/weather";`;
+    fs.writeFileSync(path.join(source, "assets/app.js"), link);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/app\.js/i);
+    assert.equal(fs.readFileSync(path.join(source, "assets/app.js"), "utf8"), link);
+    assert.ok(!fs.existsSync(target));
+    fs.writeFileSync(path.join(source, "assets/app.js"), "const image = '//wetbulb35.com/old.jpg';");
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/app\.js/i);
+    assert.ok(!fs.existsSync(target));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview preparation refuses sitemap index references to missing members", () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-index-"));
   try {
