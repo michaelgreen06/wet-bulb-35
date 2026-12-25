@@ -62,7 +62,20 @@ def prepare(archive_dir, output_root, now):
         raise ValueError("output root must not be a symlink")
     output_root.mkdir(parents=True, exist_ok=True)
     target = output_root / (window.strftime("%Y%m%dT%H%M%SZ") + "-" + initialization.strftime("%Y%m%dT%H%M%SZ"))
-    png, caption = preview.write_preview(document, target)
+    if target.exists() or target.is_symlink():
+        png, caption = target / "forecast.png", target / "caption.txt"
+        if (target.is_symlink() or not target.is_dir() or png.is_symlink() or
+                caption.is_symlink() or not png.is_file() or not caption.is_file() or
+                png.stat().st_size > 10 * 1024 * 1024 or caption.stat().st_size > 16 * 1024):
+            raise ValueError("existing preview differs from current forecast")
+        svg, expected_caption = preview.render(document)
+        if (png.read_bytes() != preview.png_from_svg(svg) or
+                caption.read_bytes() != (expected_caption + "\n").encode("utf-8")):
+            raise ValueError("existing preview differs from current forecast")
+    else:
+        png, caption = preview.write_preview(document, target)
+    # Preparation retry may replay this output; actual transport must enforce
+    # once-per-day delivery separately, after confirming send success.
     # Native Hermes cron delivery strips this directive and sends the PNG.
     return caption.read_text(encoding="utf-8").strip() + "\nMEDIA:" + str(png.resolve())
 

@@ -69,8 +69,31 @@ class DeliveryTests(unittest.TestCase):
             self.assertIn("MEDIA∶/home/user/private.png", output)
             self.assertIn("MEDIA∶/home/user/secret.jpg", output)
             self.assertIn("MEDIA:" + str(root / "outputs"), output)
-            with self.assertRaises(FileExistsError):
-                delivery.prepare(root, root / "outputs", dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc))
+            # A retried preparation reuses the exact same preview rather than
+            # failing, replacing an artifact, or creating another media path.
+            with patch.object(delivery.preview, "png_from_svg", return_value=b"png"):
+                repeated = delivery.prepare(root, root / "outputs", dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc))
+            self.assertEqual(repeated, output)
+            self.assertEqual(len(list((root / "outputs").iterdir())), 1)
+
+    def test_retry_refuses_changed_snapshot_or_tampered_preview(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            doc = fixture.snapshot()
+            archive = self.archive(root, doc, "snapshot.json.gz")
+            now = dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc)
+            with patch.object(delivery.preview, "png_from_svg", return_value=b"png"):
+                delivery.prepare(root, root / "outputs", now)
+                doc["hotspots"][0]["maximumWetBulbC"] = 41.0
+                archive.write_bytes(gzip.compress(json.dumps(doc).encode()))
+                with self.assertRaisesRegex(ValueError, "existing preview differs"):
+                    delivery.prepare(root, root / "outputs", now)
+            archive.write_bytes(gzip.compress(json.dumps(fixture.snapshot()).encode()))
+            artifact = next((root / "outputs").iterdir()) / "caption.txt"
+            artifact.write_text("tampered")
+            with patch.object(delivery.preview, "png_from_svg", return_value=b"png"):
+                with self.assertRaisesRegex(ValueError, "existing preview differs"):
+                    delivery.prepare(root, root / "outputs", now)
 
 if __name__ == "__main__":
     unittest.main()
