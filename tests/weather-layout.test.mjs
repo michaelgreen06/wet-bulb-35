@@ -11,6 +11,17 @@ const city = {
   longitude: -95.37,
 };
 
+test("city weather widget does not repeat the location heading above its reading", () => {
+  const cityDoc = new JSDOM(pageHtml(city)).window.document;
+  const pageHeading = cityDoc.querySelector("#city-page-heading");
+  const weatherHeading = cityDoc.querySelector("[data-weather-location]");
+  assert.match(pageHeading.textContent, /Houston/);
+  assert.equal(weatherHeading.textContent, "Current weather");
+  assert.equal(weatherHeading.tagName, "H2", "weather section retains its heading");
+  const homeDoc = new JSDOM(renderHomePage({})).window.document;
+  assert.equal(homeDoc.querySelector("[data-weather-location]").textContent, "Choose a location");
+});
+
 test("home and city headers use the frame's single vertical gap, not a second bottom margin", () => {
   for (const html of [renderHomePage({}), pageHtml(city)]) {
     const document = new JSDOM(html).window.document;

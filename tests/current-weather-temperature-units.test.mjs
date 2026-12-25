@@ -99,6 +99,7 @@ test("recent current-weather observations do not display a stale-data warning", 
   const { dom } = await run(null, "en-US", recent);
   const widget = dom.window.document.querySelector("[data-weather-widget]");
   assert.equal(widget.querySelector("[data-weather-status]").textContent, "Live");
+  assert.equal(widget.querySelector("[data-weather-location]").textContent, "Current weather", "initial city fetch must not restore the repeated location heading");
   assert.doesNotMatch(widget.querySelector("[data-weather-updated]").textContent, /out of date/);
   dom.window.close();
 });

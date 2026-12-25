@@ -214,6 +214,14 @@ test("Hono renderer matches immutable pre-extraction golden hashes", { timeout: 
       const compactHeaderCount = result.body.split(compactHeader).length - 1;
       assert.ok(compactHeaderCount <= 1, `site header count on ${page.route}`);
       if (compactHeaderCount) historicalHtml = historicalHtml.replace(compactHeader, '<header class="text-center mb-8">');
+      if (result.body.includes('data-mode="city"')) {
+        const cityLocation = result.body.match(/data-mode="city" data-location="([^"]+)"/);
+        const compactWeatherHeading = '<h2 class="text-2xl font-bold text-gray-800" data-weather-location>Current weather</h2>';
+        assert.ok(cityLocation, `city weather location on ${page.route}`);
+        assert.equal(result.body.split(compactWeatherHeading).length - 1, 1, `city weather heading count on ${page.route}`);
+        historicalHtml = historicalHtml.replace(compactWeatherHeading,
+          `<h2 class="text-2xl font-bold text-gray-800" data-weather-location>${cityLocation[1]}</h2>`);
+      }
       if (result.body.includes('data-forecast-widget')) {
         assert.equal(result.body.split(' data-forecast-status role="status">').length - 1, 1, `forecast status count on ${page.route}`);
         assert.equal(result.body.split(' data-forecast-error role="alert" hidden>').length - 1, 1, `forecast error count on ${page.route}`);
