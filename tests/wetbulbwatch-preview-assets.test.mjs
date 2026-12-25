@@ -34,6 +34,27 @@ test("preview assets keep source intact and preserve sitemap routes, lastmod and
   }
 });
 
+test("preview sitemap and robots remove old apex URLs without changing unrelated content", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-apex-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>\n<loc>https://wetbulb35.com/other/</loc>\n<lastmod>2026-09-13</lastmod>`);
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml\n# https://wetbulb35.com/other/`);
+    prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target });
+    for (const name of ["sitemap.xml", "sitemaps/cities.xml", "robots.txt"]) {
+      const body = fs.readFileSync(path.join(target, name), "utf8");
+      assert.doesNotMatch(body, /https:\/\/(?:www\.)?wetbulb35\.com\//);
+      assert.ok(body.includes(NEW));
+    }
+    assert.match(fs.readFileSync(path.join(source, "sitemaps/cities.xml"), "utf8"), /https:\/\/wetbulb35\.com\/other\//);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview preparation fails closed for incomplete assets and does not create output", () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "wetbulbwatch-missing-"));
   try {

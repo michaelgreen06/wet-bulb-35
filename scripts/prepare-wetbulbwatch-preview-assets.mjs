@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OLD = "https://www.wetbulb35.com";
+const OLD_APEX = "https://wetbulb35.com";
 const NEW = "https://www.wetbulbwatch.com";
 
 export function prepareWetBulbWatchAssets({
@@ -42,7 +43,7 @@ export function prepareWetBulbWatchAssets({
     fs.cpSync(source, staging, { recursive: true });
     for (const file of ["sitemap.xml", "robots.txt", ...names.map((name) => `sitemaps/${name}`)]) {
       const target = path.join(staging, file);
-      fs.writeFileSync(target, fs.readFileSync(target, "utf8").replaceAll(OLD, NEW));
+      fs.writeFileSync(target, fs.readFileSync(target, "utf8").replaceAll(OLD, NEW).replaceAll(OLD_APEX, NEW));
     }
     fs.renameSync(staging, output);
   } finally {
