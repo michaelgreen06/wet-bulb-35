@@ -13,7 +13,7 @@ const forecast = {
   runs: [{ id: "snapshot-pinned", model: "ecmwf_ifs025", initialization: "2026-09-20T00:00:00Z", retrievedAt: Date.parse("2026-09-20T15:00:00Z") }],
   days: dates.map((date, index) => ({ date, maximumWetBulbC: 25 + index, peakLocalTime: `${date}T15:00`, runId: "snapshot-pinned" })),
 };
-const conditions = { location: { name: "Houston", lat: 29.7, lng: -95.3 }, weather: { temperature: 26, humidity: 50, wetBulb: 19, timestamp: Date.now() } };
+const conditions = { location: { name: "Houston", lat: 29.7, lng: -95.3 }, weather: { temperature: 26, humidity: 50, wetBulb: 19, timestamp: Date.parse("2026-09-20T15:00:00Z") } };
 const json = (status, value) => ({ status, ok: status >= 200 && status < 300, json: async () => value });
 
 async function run({ challenge = true, challengeWeather = false, reject = false, scriptFails = false, forecastPayload = forecast } = {}) {

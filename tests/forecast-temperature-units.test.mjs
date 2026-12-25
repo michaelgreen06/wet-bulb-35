@@ -6,7 +6,7 @@ import { clientRuntimeSource, pageHtml } from "../lib/page-renderer.mjs";
 const city = { name: "Houston", state: "Texas", country: "United States", lat: 29.76, lng: -95.37 };
 const dates = ["2026-09-20", "2026-09-21", "2026-09-22", "2026-09-23", "2026-09-24"];
 
-async function run({ unit = null, language = "en-US", noPeak = false, invalidPeak = null } = {}) {
+async function run({ unit = null, language = "en-US", noPeak = false, invalidPeak = null, retrievedAt = "2026-09-20T15:00:00Z" } = {}) {
   const dom = new JSDOM(pageHtml(city, { forecastEnabled: true }), {
     url: "https://www.wetbulb35.com/wetbulb-temperature/united-states/texas/houston/",
     runScripts: "outside-only",
@@ -18,7 +18,7 @@ async function run({ unit = null, language = "en-US", noPeak = false, invalidPea
   dom.window.fetch = async (url) => {
     requests.push(String(url));
     const payload = String(url).startsWith("/api/forecast?") ? {
-      timezone: "America/Chicago", utcOffsetSeconds: -18_000, retrievedAt: "2026-09-20T15:00:00Z",
+      timezone: "America/Chicago", utcOffsetSeconds: -18_000, retrievedAt,
       days: dates.map((date, index) => ({ date, maximumWetBulbC: index === 2 && invalidPeak !== null ? invalidPeak : noPeak && index === 0 ? null : 25 + index,
         peakLocalTime: noPeak && index === 0 ? null : `${date}T15:00` })),
     } : { location: { name: "Houston", lat: 29.76, lng: -95.37 },
@@ -58,6 +58,18 @@ test("invalid numeric forecast peaks show an unavailable state without partial c
     assert.equal(doc.querySelector("[data-forecast-days]").children.length, 0);
     assert.equal(doc.querySelector("[data-forecast-error]").hidden, false);
     assert.doesNotMatch(doc.body.textContent, /NaN|Infinity/);
+    assert.equal(requests.filter((url) => url.startsWith("/api/forecast?")).length, 1);
+    dom.window.close();
+  }
+});
+
+test("old or future-dated forecast retrieval stays readable with a visible stale warning", async () => {
+  for (const retrievedAt of ["2026-09-19T12:00:00Z", "2026-09-20T16:00:00Z"]) {
+    const { dom, requests } = await run({ retrievedAt });
+    const doc = dom.window.document;
+    assert.equal(doc.querySelector("[data-forecast-status]").textContent, "Stale");
+    assert.equal(doc.querySelectorAll("[data-forecast-days] > div").length, 5);
+    assert.match(doc.querySelector("[data-forecast-updated]").textContent, /may be out of date|appears incorrect/i);
     assert.equal(requests.filter((url) => url.startsWith("/api/forecast?")).length, 1);
     dom.window.close();
   }
