@@ -33,7 +33,7 @@ test("new-origin preview renders representative canonical and social metadata wi
   const env = { ASSETS: assets, CANONICAL_ORIGIN: origin, GOOGLE_ANALYTICS_ID: "", WEATHER_PROVIDER: {
     fetch() { providerCalls += 1; throw new Error("Unexpected weather request"); },
   } };
-  for (const pathname of ["/", "/wetbulb-temperature/", "/wetbulb-temperature/andorra/encamp/vila/"]) {
+  for (const pathname of ["/", "/wetbulb-temperature/", "/wetbulb-temperature/andorra/", "/wetbulb-temperature/andorra/encamp/vila/"]) {
     const response = await app.fetch(new Request(`${origin}${pathname}`), env);
     assert.equal(response.status, 200, pathname);
     const html = await response.text();
@@ -80,6 +80,10 @@ test("prepared new-origin assets serve robots and sitemap members without old-ho
       assert.equal(body, oldBody.replaceAll(old, origin), pathname);
       assert.ok(!body.includes(old), pathname);
     }
+    const sitemap = await (await app.fetch(new Request(`${origin}/sitemap.xml`), env)).text();
+    const member = await (await app.fetch(new Request(`${origin}${sitemapPath}`), env)).text();
+    assert.ok(sitemap.includes(`<loc>${origin}${sitemapPath}</loc>`));
+    assert.ok(member.includes(`<loc>${origin}/wetbulb-temperature/</loc>`));
     const city = "/wetbulb-temperature/andorra/encamp/vila";
     const slashless = await app.fetch(new Request(`${origin}${city}?unit=c`), env);
     assert.equal(slashless.status, 308);
@@ -87,6 +91,7 @@ test("prepared new-origin assets serve robots and sitemap members without old-ho
     const notFound = await app.fetch(new Request(`${origin}/missing-page`, { headers: { accept: "text/html" } }), env);
     assert.equal(notFound.status, 404);
     assert.equal(notFound.headers.get("content-type"), "text/html; charset=UTF-8");
+    assert.ok(!(await notFound.text()).includes("wetbulb35.com"));
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
