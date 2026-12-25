@@ -84,6 +84,22 @@ test("preview preparation refuses sitemap index references to missing members", 
   }
 });
 
+test("preview preparation rejects foreign sitemap index origins before creating output", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-foreign-index-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<sitemapindex><sitemap><loc>${OLD}/sitemaps/present.xml</loc></sitemap><sitemap><loc>https://other.example/sitemaps/foreign.xml</loc></sitemap></sitemapindex>`);
+    fs.writeFileSync(path.join(source, "sitemaps/present.xml"), `<urlset><loc>${OLD}/</loc></urlset>`);
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /unexpected sitemap index URL/i);
+    assert.ok(!fs.existsSync(target));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("unbound preview config reads isolated assets, never production worker-assets", () => {
   const config = fs.readFileSync(new URL("../wrangler.wetbulbwatch-preview.toml", import.meta.url), "utf8");
   assert.match(config, /^directory = "worker-assets-wetbulbwatch"$/m);
