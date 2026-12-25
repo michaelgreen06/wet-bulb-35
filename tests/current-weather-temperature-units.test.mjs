@@ -183,6 +183,42 @@ test("late initial weather cannot replace a newer current-location reading", asy
   dom.window.close();
 });
 
+test("late geolocation failure cannot hide a newer successful current-location reading", async () => {
+  const { dom } = await run();
+  const { window } = dom;
+  const widget = window.document.querySelector("[data-weather-widget]");
+  let rejectFirst;
+  let geolocationCalls = 0;
+  window.navigator.geolocation = {
+    getCurrentPosition(onSuccess, onError) {
+      geolocationCalls++;
+      if (geolocationCalls === 1) rejectFirst = onError;
+      else onSuccess({ coords: { latitude: 30, longitude: -97 } });
+    },
+  };
+  window.fetch = async (url) => ({
+    ok: true, status: 200,
+    json: async () => url.startsWith("/api/weather?") ? {
+      ...weather,
+      location: { name: "Current Location", lat: 30, lng: -97 },
+      weather: { ...weather.weather, timestamp: new Date().toISOString() },
+    } : [],
+  });
+  const button = window.document.querySelector("[data-current-location]");
+  button.click();
+  button.click();
+  for (let i = 0; i < 20 && widget.querySelector("[data-weather-status]").textContent !== "Live"; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  assert.equal(widget.querySelector("[data-weather-location]").textContent, "Current Location");
+  rejectFirst({ code: 1 });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(widget.querySelector("[data-weather-status]").textContent, "Live");
+  assert.equal(widget.querySelector("[data-weather-grid]").hidden, false);
+  assert.equal(widget.querySelector("[data-weather-error]").hidden, true);
+  dom.window.close();
+});
+
 test("changing location hides the previous reading while new weather is loading", async () => {
   const { dom } = await run();
   const { window } = dom;
