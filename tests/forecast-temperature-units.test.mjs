@@ -118,6 +118,16 @@ test("forecast starting before the current local day is marked stale even when r
   result.dom.window.close();
 });
 
+test("forecast starting after the current local day is marked stale even when recently retrieved", async () => {
+  const result = await run({ retrievedAt: "2026-09-19T15:00:00Z", now: "2026-09-19T15:00:00Z" });
+  const doc = result.dom.window.document;
+  assert.equal(doc.querySelector("[data-forecast-status]").textContent, "Stale");
+  assert.equal(doc.querySelectorAll("[data-forecast-days] > div").length, 5);
+  assert.match(doc.querySelector("[data-forecast-updated]").textContent, /forecast window has not started/i);
+  assert.equal(result.requests.filter((url) => url.startsWith("/api/forecast?")).length, 1);
+  result.dom.window.close();
+});
+
 test("old or future-dated forecast retrieval stays readable with a visible stale warning", async () => {
   for (const retrievedAt of ["2026-09-19T12:00:00Z", "2026-09-20T16:00:00Z"]) {
     const { dom, requests } = await run({ retrievedAt });
