@@ -6,7 +6,7 @@ import { clientRuntimeSource, pageHtml } from "../lib/page-renderer.mjs";
 const city = { name: "Houston", state: "Texas", country: "United States", lat: 29.76, lng: -95.37 };
 const dates = ["2026-09-20", "2026-09-21", "2026-09-22", "2026-09-23", "2026-09-24"];
 
-async function run({ unit = null, language = "en-US", noPeak = false, invalidPeak = null, invalidPeakTime = null, retrievedAt = "2026-09-20T15:00:00Z" } = {}) {
+async function run({ unit = null, language = "en-US", noPeak = false, invalidPeak = null, invalidPeakTime = null, invalidDate = null, retrievedAt = "2026-09-20T15:00:00Z" } = {}) {
   const dom = new JSDOM(pageHtml(city, { forecastEnabled: true }), {
     url: "https://www.wetbulb35.com/wetbulb-temperature/united-states/texas/houston/",
     runScripts: "outside-only",
@@ -19,8 +19,8 @@ async function run({ unit = null, language = "en-US", noPeak = false, invalidPea
     requests.push(String(url));
     const payload = String(url).startsWith("/api/forecast?") ? {
       timezone: "America/Chicago", utcOffsetSeconds: -18_000, retrievedAt,
-      days: dates.map((date, index) => ({ date, maximumWetBulbC: index === 2 && invalidPeak !== null ? invalidPeak : noPeak && index === 0 ? null : 25 + index,
-        peakLocalTime: index === 2 && invalidPeakTime !== null ? invalidPeakTime : noPeak && index === 0 ? null : `${date}T15:00` })),
+      days: dates.map((date, index) => ({ date: index === 2 && invalidDate !== null ? invalidDate : date, maximumWetBulbC: index === 2 && invalidPeak !== null ? invalidPeak : noPeak && index === 0 ? null : 25 + index,
+        peakLocalTime: index === 2 && invalidPeakTime !== null ? invalidPeakTime : noPeak && index === 0 ? null : `${index === 2 && invalidDate !== null ? invalidDate : date}T15:00` })),
     } : { location: { name: "Houston", lat: 29.76, lng: -95.37 },
       weather: { wetBulb: 20, temperature: 25, humidity: 50, timestamp: "2026-09-20T15:00:00Z" } };
     return { ok: true, status: 200, json: async () => payload };
@@ -75,6 +75,18 @@ test("invalid numeric forecast peaks show an unavailable state without partial c
 test("invalid forecast peak local time cannot render a misleading partial card", async () => {
   for (const invalidPeakTime of ["bad", "2026-09-22T29:99", "2026-09-21T15:00"]) {
     const { dom, requests } = await run({ invalidPeakTime });
+    const doc = dom.window.document;
+    assert.equal(doc.querySelector("[data-forecast-status]").textContent, "Unavailable");
+    assert.equal(doc.querySelector("[data-forecast-days]").children.length, 0);
+    assert.equal(doc.querySelector("[data-forecast-error]").hidden, false);
+    assert.equal(requests.filter((url) => url.startsWith("/api/forecast?")).length, 1);
+    dom.window.close();
+  }
+});
+
+test("invalid forecast calendar dates cannot normalize into misleading cards", async () => {
+  for (const invalidDate of ["2026-09-31", "2026-13-22", "2026-9-22"]) {
+    const { dom, requests } = await run({ invalidDate });
     const doc = dom.window.document;
     assert.equal(doc.querySelector("[data-forecast-status]").textContent, "Unavailable");
     assert.equal(doc.querySelector("[data-forecast-days]").children.length, 0);
