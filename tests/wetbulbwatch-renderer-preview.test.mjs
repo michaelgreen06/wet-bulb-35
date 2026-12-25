@@ -60,6 +60,23 @@ test("unbound preview cannot serve weather, forecast or hotspot APIs", async () 
   assert.equal(providerCalls, 0);
 });
 
+test("new-host security-header parity is characterized without inheriting private admin policy", async () => {
+  const app = createHonoPageRenderer();
+  const env = { CANONICAL_ORIGIN: origin, GOOGLE_ANALYTICS_ID: "", ASSETS: assets };
+  const html = await app.fetch(new Request(`${origin}/`), env);
+  const missing = await app.fetch(new Request(`${origin}/missing`, { headers: { accept: "text/html" } }), env);
+  for (const response of [html, missing]) {
+    assert.equal(response.headers.get("strict-transport-security"), "max-age=63072000");
+    assert.equal(response.headers.get("content-security-policy"), null);
+  }
+  assert.equal(html.headers.get("access-control-allow-origin"), "*");
+  assert.equal(missing.headers.get("access-control-allow-origin"), null);
+  const checklist = fs.readFileSync(path.join(root, "docs/wetbulbwatch-migration-checklist.md"), "utf8");
+  assert.match(checklist, /## Domain security-policy parity \(offline characterization\)/);
+  assert.match(checklist, /admin\.wetbulb35\.com/);
+  assert.match(checklist, /Cloudflare zone-level.*new zone/s);
+});
+
 test("prepared new-origin assets serve robots and sitemap members without old-host links", async () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-render-"));
   try {
