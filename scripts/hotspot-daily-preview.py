@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Render an offline SVG and caption from a validated processed Top 50 forecast.
+"""Render an offline preview from a validated processed Top 50 forecast.
 
-No weather requests or publication. A later increment will add PNG output and
-Telegram delivery; this module only prepares deterministic preview content.
+No weather requests or publication. Telegram delivery is a separate increment.
 """
 import argparse
 import gzip
 import html
 import importlib.util
 import json
+import os
 from pathlib import Path
+import struct
+import subprocess
+import tempfile
 
 ARCHIVE_SCRIPT = Path(__file__).with_name("archive-hotspot-snapshot.py")
 spec = importlib.util.spec_from_file_location("archive_hotspot_snapshot", ARCHIVE_SCRIPT)
@@ -61,9 +64,42 @@ def render(document):
     return "\n".join(lines) + "\n", caption
 
 
+def png_from_svg(svg):
+    """Convert only our generated SVG locally; bound runtime and output size."""
+    result = subprocess.run(["rsvg-convert", "--format=png"], input=svg.encode("utf-8"),
+                            capture_output=True, timeout=20, check=True)
+    png = result.stdout
+    if (len(png) < 24 or len(png) > 10 * 1024 * 1024 or
+            png[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" or
+            struct.unpack(">II", png[16:24]) != (1200, 1050)):
+        raise ValueError("converter did not produce the expected PNG")
+    return png
+
+
+def write_preview(document, destination):
+    """Publish PNG and caption as one new directory; never replace an existing preview."""
+    destination = Path(destination)
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(destination)
+    svg, caption = render(document)
+    png = png_from_svg(svg)
+    # The staging directory shares the destination filesystem. Readers see
+    # either no directory or both finished files, never a half-written pair.
+    with tempfile.TemporaryDirectory(prefix=".preview-", dir=destination.parent) as staging:
+        staged = Path(staging)
+        (staged / "forecast.png").write_bytes(png)
+        (staged / "caption.txt").write_text(caption + "\n", encoding="utf-8")
+        if destination.exists() or destination.is_symlink():
+            raise FileExistsError(destination)
+        os.rename(staged, destination)
+    return destination / "forecast.png", destination / "caption.txt"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path, help="existing processed JSON or archived .json.gz")
+    parser.add_argument("--output-dir", type=Path,
+                        help="new directory for atomic forecast.png and caption.txt; parent must exist")
     args = parser.parse_args()
     if args.snapshot.stat().st_size > archive.MAX_INPUT_BYTES:
         parser.error("snapshot exceeds input size limit")
@@ -74,9 +110,15 @@ def main():
         raw = args.snapshot.read_bytes()
     if len(raw) > archive.MAX_INPUT_BYTES:
         parser.error("uncompressed snapshot exceeds input size limit")
-    svg, caption = render(json.loads(raw))
-    print(svg)
-    print(caption)
+    document = json.loads(raw)
+    if args.output_dir:
+        png, caption = write_preview(document, args.output_dir)
+        print(png)
+        print(caption)
+    else:
+        svg, caption = render(document)
+        print(svg)
+        print(caption)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,11 @@
 """Offline tests for the deterministic daily Top 10 preview; no Telegram/network."""
 import importlib.util
+import shutil
+import struct
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -50,6 +54,38 @@ class PreviewTests(unittest.TestCase):
         self.assertIn("&lt;script&gt;", svg)
         self.assertIn("A&amp;B", svg)
 
+
+    @unittest.skipUnless(shutil.which("rsvg-convert"), "rsvg-convert is required")
+    def test_png_and_caption_are_published_together_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "daily-preview"
+            png, caption = preview.write_preview(fixture.snapshot(), target)
+            self.assertEqual((png.name, caption.name), ("forecast.png", "caption.txt"))
+            data = png.read_bytes()
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(struct.unpack(">II", data[16:24]), (1200, 1050))
+            self.assertIn("Forecasts may change", caption.read_text())
+            with self.assertRaises(FileExistsError):
+                preview.write_preview(fixture.snapshot(), target)
+            self.assertEqual(data, png.read_bytes())
+            self.assertEqual([item.name for item in Path(directory).iterdir()], ["daily-preview"])
+
+    def test_failed_conversion_leaves_no_partial_artifact(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "daily-preview"
+            with patch.object(preview, "png_from_svg", side_effect=RuntimeError("converter failed")):
+                with self.assertRaisesRegex(RuntimeError, "converter failed"):
+                    preview.write_preview(fixture.snapshot(), target)
+            self.assertFalse(target.exists())
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_bad_png_is_rejected_before_publish(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "daily-preview"
+            with patch.object(preview.subprocess, "run", return_value=type("Result", (), {"stdout": b"not a PNG"})()):
+                with self.assertRaises(ValueError):
+                    preview.write_preview(fixture.snapshot(), target)
+            self.assertFalse(target.exists())
 
 if __name__ == "__main__":
     unittest.main()
