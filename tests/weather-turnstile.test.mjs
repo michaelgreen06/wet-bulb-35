@@ -109,6 +109,29 @@ test("valid single-use token, site hostname and action are required before refre
   });
 });
 
+test("migration to a new hostname rejects old-host Turnstile tokens without refreshing weather", async () => {
+  const counter = { calls: 0 };
+  const newHost = "www.wetbulbwatch.com";
+  const newRequest = new Request(`https://${newHost}/api/weather?lat=1&lon=2`, {
+    headers: { "x-weather-turnstile": "new-host-token" },
+  });
+  let siteverifyHost = "www.wetbulb35.com";
+  await isolated(null, () => Response.json({ success: true, hostname: siteverifyHost, action: "weather_refresh" }), async (requests) => {
+    const config = env(freshGate(counter), { WEATHER_TURNSTILE_HOSTNAME: newHost });
+    const rejected = await weatherResponse(newRequest, config);
+    assert.equal(rejected.status, 403);
+    assert.deepEqual(await rejected.json(), { code: "verification_failed" });
+    assert.equal(rejected.headers.get("set-cookie"), null);
+    assert.equal(counter.calls, 0, "wrong-host token must not consume weather budget");
+
+    siteverifyHost = newHost;
+    const accepted = await weatherResponse(newRequest, config);
+    assert.equal(accepted.status, 200);
+    assert.equal(counter.calls, 1);
+    assert.equal(requests.length, 2);
+  });
+});
+
 test("a pass cookie skips the challenge for misses and restores stale background refresh; forged or expired passes do not", async () => {
   const counter = { calls: 0 };
   let cookie;
