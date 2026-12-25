@@ -33,11 +33,14 @@ export function prepareWetBulbWatchAssets({
     throw new Error("Source sitemap or robots missing expected old origin");
   }
   const memberNames = new Set(names);
+  const indexedNames = new Set();
   for (const match of indexText.matchAll(/<loc>([^<]+)<\/loc>/g)) {
     const url = match[1];
     if (!url.startsWith(`${OLD}/sitemaps/`)) throw new Error(`Unexpected sitemap index URL: ${url}`);
     const name = url.slice(`${OLD}/sitemaps/`.length);
     if (!memberNames.has(name)) throw new Error(`Missing sitemap member referenced by index: ${name}`);
+    if (indexedNames.has(name)) throw new Error(`Duplicate sitemap index member: ${name}`);
+    indexedNames.add(name);
   }
   for (const name of names) {
     if (!indexText.includes(`${OLD}/sitemaps/${name}`)) throw new Error(`Sitemap index missing ${name}`);
