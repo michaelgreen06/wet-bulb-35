@@ -32,6 +32,10 @@ export function prepareWetBulbWatchAssets({
   if (!indexText.includes(OLD) || !robotsText.includes(`Sitemap: ${OLD}/sitemap.xml`)) {
     throw new Error("Source sitemap or robots missing expected old origin");
   }
+  const memberNames = new Set(names);
+  for (const match of indexText.matchAll(/<loc>https:\/\/www\.wetbulb35\.com\/sitemaps\/([^<]+)<\/loc>/g)) {
+    if (!memberNames.has(match[1])) throw new Error(`Missing sitemap member referenced by index: ${match[1]}`);
+  }
   for (const name of names) {
     if (!indexText.includes(`${OLD}/sitemaps/${name}`)) throw new Error(`Sitemap index missing ${name}`);
     if (!fs.readFileSync(path.join(members, name), "utf8").includes(OLD)) {
