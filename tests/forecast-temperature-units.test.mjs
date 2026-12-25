@@ -128,6 +128,19 @@ test("forecast starting after the current local day is marked stale even when re
   result.dom.window.close();
 });
 
+test("missing or malformed forecast retrieval time is stale but keeps valid forecast cards", async () => {
+  for (const retrievedAt of [null, "not-a-timestamp"]) {
+    const { dom, requests } = await run({ retrievedAt });
+    const doc = dom.window.document;
+    assert.equal(doc.querySelector("[data-forecast-status]").textContent, "Stale");
+    assert.equal(doc.querySelectorAll("[data-forecast-days] > div").length, 5);
+    assert.match(doc.querySelector("[data-forecast-updated]").textContent, /update time unknown/i);
+    assert.doesNotMatch(doc.body.textContent, /Invalid Date/);
+    assert.equal(requests.filter((url) => url.startsWith("/api/forecast?")).length, 1);
+    dom.window.close();
+  }
+});
+
 test("old or future-dated forecast retrieval stays readable with a visible stale warning", async () => {
   for (const retrievedAt of ["2026-09-19T12:00:00Z", "2026-09-20T16:00:00Z"]) {
     const { dom, requests } = await run({ retrievedAt });
