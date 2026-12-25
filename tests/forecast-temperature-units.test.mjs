@@ -6,7 +6,7 @@ import { clientRuntimeSource, pageHtml } from "../lib/page-renderer.mjs";
 const city = { name: "Houston", state: "Texas", country: "United States", lat: 29.76, lng: -95.37 };
 const dates = ["2026-09-20", "2026-09-21", "2026-09-22", "2026-09-23", "2026-09-24"];
 
-async function run({ unit = null, language = "en-US", noPeak = false } = {}) {
+async function run({ unit = null, language = "en-US", noPeak = false, invalidPeak = null } = {}) {
   const dom = new JSDOM(pageHtml(city, { forecastEnabled: true }), {
     url: "https://www.wetbulb35.com/wetbulb-temperature/united-states/texas/houston/",
     runScripts: "outside-only",
@@ -19,7 +19,7 @@ async function run({ unit = null, language = "en-US", noPeak = false } = {}) {
     requests.push(String(url));
     const payload = String(url).startsWith("/api/forecast?") ? {
       timezone: "America/Chicago", utcOffsetSeconds: -18_000, retrievedAt: "2026-09-20T15:00:00Z",
-      days: dates.map((date, index) => ({ date, maximumWetBulbC: noPeak && index === 0 ? null : 25 + index,
+      days: dates.map((date, index) => ({ date, maximumWetBulbC: index === 2 && invalidPeak !== null ? invalidPeak : noPeak && index === 0 ? null : 25 + index,
         peakLocalTime: noPeak && index === 0 ? null : `${date}T15:00` })),
     } : { location: { name: "Houston", lat: 29.76, lng: -95.37 },
       weather: { wetBulb: 20, temperature: 25, humidity: 50, timestamp: "2026-09-20T15:00:00Z" } };
@@ -48,6 +48,19 @@ test("five-day forecast follows locale default and shared unit control without r
   assert.equal(requests.length, before);
   assert.equal(dom.window.localStorage.getItem("wetbulb35.temperatureUnit"), "C");
   dom.window.close();
+});
+
+test("invalid numeric forecast peaks show an unavailable state without partial cards", async () => {
+  for (const invalidPeak of [NaN, Infinity]) {
+    const { dom, requests } = await run({ invalidPeak });
+    const doc = dom.window.document;
+    assert.equal(doc.querySelector("[data-forecast-status]").textContent, "Unavailable");
+    assert.equal(doc.querySelector("[data-forecast-days]").children.length, 0);
+    assert.equal(doc.querySelector("[data-forecast-error]").hidden, false);
+    assert.doesNotMatch(doc.body.textContent, /NaN|Infinity/);
+    assert.equal(requests.filter((url) => url.startsWith("/api/forecast?")).length, 1);
+    dom.window.close();
+  }
 });
 
 test("five-day forecast honors stored Fahrenheit on non-US locale and leaves no-peak text untouched", async () => {
