@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Render an offline SVG and caption from a validated processed Top 50 forecast.
+
+No weather requests or publication. A later increment will add PNG output and
+Telegram delivery; this module only prepares deterministic preview content.
+"""
+import argparse
+import gzip
+import html
+import importlib.util
+import json
+from pathlib import Path
+
+ARCHIVE_SCRIPT = Path(__file__).with_name("archive-hotspot-snapshot.py")
+spec = importlib.util.spec_from_file_location("archive_hotspot_snapshot", ARCHIVE_SCRIPT)
+assert spec is not None and spec.loader is not None
+archive = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(archive)
+
+
+def render(document):
+    """Return (SVG, caption) only for a complete source-attributed Top 50."""
+    archive.validate(document)
+    window = (document["validFrom"][:16].replace("T", " ") + "–" +
+              document["validTo"][:16].replace("T", " ") + " UTC")
+    provider = document["provider"]["name"]
+    model = document["discovery"]["source"]
+    method = document["method"]["name"] + " v" + document["method"]["version"]
+    attribution = f"{model} via {provider} · {method} wet-bulb method"
+    rows = document["hotspots"][:10]
+
+    def text(x, y, value, size=28, fill="#e9f5ff", weight="normal"):
+        return (f'<text x="{x}" y="{y}" font-size="{size}" fill="{fill}" '
+                f'font-family="DejaVu Sans, sans-serif" font-weight="{weight}">'
+                f'{html.escape(str(value), quote=True)}</text>')
+
+    lines = ['<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1050" viewBox="0 0 1200 1050" role="img" aria-label="WetBulbWatch top 10 global wet bulb forecast">',
+             '<rect width="1200" height="1050" fill="#0b1930"/>',
+             '<rect x="40" y="36" width="1120" height="978" rx="30" fill="#142744"/>',
+             text(82, 102, "WetBulbWatch", 48, "#ffffff", "bold"),
+             text(82, 151, "TOP 10 GLOBAL WET BULB FORECAST", 30, "#7cdbf4", "bold"),
+             text(82, 198, window, 24)]
+    for row in rows:
+        y = 248 + (row["rank"] - 1) * 66
+        # Bound the visible label to the available graphic width; the caption
+        # remains a summary rather than a lossless copy of place names.
+        place = f'{row["name"]}, {row["country"]}'
+        label = place if len(place) <= 45 else place[:42] + "…"
+        lines.extend([f'<rect x="72" y="{y-36}" width="1056" height="54" rx="12" fill="#1b3555"/>',
+                      text(96, y, f'{row["rank"]:02d}', 28, "#7cdbf4", "bold"),
+                      text(160, y, label, 25),
+                      text(920, y, f'{row["maximumWetBulbC"]:.1f}°C', 29, "#ffffff", "bold")])
+    lines.extend([text(82, 939, attribution, 21),
+                  text(82, 978, "Forecast, not observations · Values may change", 21, "#b6cadc"),
+                  "</svg>"])
+    caption = ("WetBulbWatch · Top 10 global wet bulb forecast (forecast, not observations)\n"
+               f"Window: {window}\n"
+               f"Highest: {rows[0]['name']}, {rows[0]['country']} — {rows[0]['maximumWetBulbC']:.1f}°C\n"
+               f"Source: {attribution}; model initialized {document['discovery']['initialization']}. "
+               "Forecasts may change; follow local heat guidance.")
+    return "\n".join(lines) + "\n", caption
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("snapshot", type=Path, help="existing processed JSON or archived .json.gz")
+    args = parser.parse_args()
+    if args.snapshot.stat().st_size > archive.MAX_INPUT_BYTES:
+        parser.error("snapshot exceeds input size limit")
+    if args.snapshot.suffix == ".gz":
+        with gzip.open(args.snapshot, "rb") as stream:
+            raw = stream.read(archive.MAX_INPUT_BYTES + 1)
+    else:
+        raw = args.snapshot.read_bytes()
+    if len(raw) > archive.MAX_INPUT_BYTES:
+        parser.error("uncompressed snapshot exceeds input size limit")
+    svg, caption = render(json.loads(raw))
+    print(svg)
+    print(caption)
+
+
+if __name__ == "__main__":
+    main()
