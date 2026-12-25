@@ -7,9 +7,12 @@ script does not send messages, schedule jobs, fetch weather, or modify archives.
 import argparse
 import datetime as dt
 import gzip
+import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
+import tempfile
 
 PREVIEW_SCRIPT = Path(__file__).with_name("hotspot-daily-preview.py")
 spec = importlib.util.spec_from_file_location("hotspot_daily_preview", PREVIEW_SCRIPT)
@@ -78,6 +81,73 @@ def prepare(archive_dir, output_root, now):
     # once-per-day delivery separately, after confirming send success.
     # Native Hermes cron delivery strips this directive and sends the PNG.
     return caption.read_text(encoding="utf-8").strip() + "\nMEDIA:" + str(png.resolve())
+
+
+def send_once(png, caption, destination, now, receipt_root, sender):
+    """Fence an uncertain send; persist success only after a confirmed message id.
+
+    The caller owns transport and must not retry a send with unknown outcome.
+    This is not wired into the prepare-only CLI or any cron job yet.
+    """
+    if now.tzinfo is None or now.utcoffset() != dt.timedelta(0):
+        raise ValueError("current time must be UTC")
+    if not isinstance(destination, str) or not destination.lstrip("-").isdigit():
+        raise ValueError("destination must be a numeric Telegram chat id")
+    png = Path(png)
+    if png.is_symlink() or not png.is_file():
+        raise ValueError("preview PNG is unavailable")
+    digest = hashlib.sha256(png.read_bytes()).hexdigest()
+    root = Path(receipt_root)
+    if root.is_symlink():
+        raise ValueError("receipt root must not be a symlink")
+    root.mkdir(parents=True, exist_ok=True)
+    key = hashlib.sha256(destination.encode("ascii")).hexdigest()[:20]
+    receipt_path = root / f"{now:%Y-%m-%d}-{key}.json"
+    expected = {"day": now.date().isoformat(), "destination": destination,
+                "sha256": digest, "caption_sha256": hashlib.sha256(caption.encode("utf-8")).hexdigest()}
+    try:
+        # Exclusive creation is the multi-process claim. Any crash leaves an
+        # unknown outcome that needs manual reconciliation, never a blind retry.
+        with receipt_path.open("x", encoding="utf-8") as stream:
+            os.chmod(receipt_path, 0o600)
+            json.dump({**expected, "status": "unknown"}, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+        fd = os.open(root, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except FileExistsError:
+        if receipt_path.is_symlink():
+            raise RuntimeError("unknown delivery state: symlink receipt")
+        try:
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise RuntimeError("unknown delivery state: invalid receipt") from exc
+        if any(receipt.get(k) != v for k, v in expected.items()):
+            raise ValueError("different preview or destination already claimed this day")
+        if receipt.get("status") != "sent":
+            raise RuntimeError("unknown delivery outcome; do not retry automatically")
+        return receipt
+    message_id = sender(png, caption, destination)
+    if isinstance(message_id, bool) or not isinstance(message_id, int) or message_id <= 0:
+        raise ValueError("send outcome unknown: no confirmed Telegram message id")
+    receipt = {**expected, "status": "sent", "message_id": message_id}
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=root,
+                                     prefix=".receipt-", delete=False) as stream:
+        staged = Path(stream.name)
+        os.chmod(staged, 0o600)
+        json.dump(receipt, stream)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(staged, receipt_path)
+    fd = os.open(root, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    return receipt
 
 
 def main():

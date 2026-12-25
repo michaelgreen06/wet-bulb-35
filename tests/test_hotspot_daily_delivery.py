@@ -1,6 +1,7 @@
 """Offline contract for the future no-agent Telegram delivery script."""
 import datetime as dt
 import gzip
+import hashlib
 import importlib.util
 import json
 import tempfile
@@ -75,6 +76,46 @@ class DeliveryTests(unittest.TestCase):
                 repeated = delivery.prepare(root, root / "outputs", dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc))
             self.assertEqual(repeated, output)
             self.assertEqual(len(list((root / "outputs").iterdir())), 1)
+
+    def test_send_once_records_success_and_does_not_resend_on_retry(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            png = root / "forecast.png"
+            png.write_bytes(b"png")
+            caption = "Forecast window: 2026-12-25 UTC"
+            now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
+            calls = []
+            def sender(path, text, destination):
+                calls.append((path, text, destination))
+                return 12345
+            first = delivery.send_once(png, caption, "987654321", now, root / "receipts", sender)
+            second = delivery.send_once(png, caption, "987654321", now, root / "receipts", sender)
+            self.assertEqual(first, second)
+            self.assertEqual(first["message_id"], 12345)
+            self.assertEqual(first["status"], "sent")
+            self.assertEqual(first["sha256"], hashlib.sha256(png.read_bytes()).hexdigest())
+            self.assertEqual(calls, [(png, caption, "987654321")])
+            self.assertEqual(len(list((root / "receipts").iterdir())), 1)
+            png.write_bytes(b"different")
+            with self.assertRaisesRegex(ValueError, "different preview"):
+                delivery.send_once(png, caption, "987654321", now, root / "receipts", sender)
+
+    def test_uncertain_send_is_fenced_not_retried(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            png = root / "forecast.png"
+            png.write_bytes(b"png")
+            now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
+            calls = []
+            def uncertain(*args):
+                calls.append(1)
+                raise TimeoutError("outcome unknown")
+            with self.assertRaisesRegex(TimeoutError, "outcome unknown"):
+                delivery.send_once(png, "caption", "987654321", now, root / "receipts", uncertain)
+            with self.assertRaisesRegex(RuntimeError, "unknown"):
+                delivery.send_once(png, "caption", "987654321", now, root / "receipts", uncertain)
+            self.assertEqual(calls, [1])
+            self.assertEqual(json.loads(next((root / "receipts").iterdir()).read_text())["status"], "unknown")
 
     def test_retry_refuses_changed_snapshot_or_tampered_preview(self):
         with tempfile.TemporaryDirectory() as folder:
