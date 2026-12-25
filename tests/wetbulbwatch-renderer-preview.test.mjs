@@ -45,6 +45,21 @@ test("new-origin preview renders representative canonical and social metadata wi
   assert.equal(providerCalls, 0);
 });
 
+test("unbound preview cannot serve weather, forecast or hotspot APIs", async () => {
+  const app = createHonoPageRenderer();
+  let providerCalls = 0;
+  const env = { CANONICAL_ORIGIN: origin, ASSETS: assets, GOOGLE_ANALYTICS_ID: "", WEATHER_PROVIDER: {
+    fetch() { providerCalls += 1; throw new Error("Unexpected weather request"); },
+  } };
+  for (const pathname of ["/api/forecast?path=%2Fwetbulb-temperature%2Funited-states%2Ftexas%2Fhouston%2F", "/api/inhabited-hotspots", "/api/global-grid-hotspots", "/wetbulb-temperature/forecast/global-hotspots/"]) {
+    const response = await app.fetch(new Request(`${origin}${pathname}`, { headers: { "user-agent": "migration-preview-test" } }), env);
+    assert.equal(response.status, 404, pathname);
+  }
+  const weather = await app.fetch(new Request(`${origin}/api/weather?lat=29.76&lon=-95.36`, { headers: { "user-agent": "migration-preview-test" } }), env);
+  assert.notEqual(weather.status, 200, "preview must not claim live weather parity");
+  assert.equal(providerCalls, 0);
+});
+
 test("prepared new-origin assets serve robots and sitemap members without old-host links", async () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-render-"));
   try {
