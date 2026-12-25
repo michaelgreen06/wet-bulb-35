@@ -117,6 +117,81 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(calls, [1])
             self.assertEqual(json.loads(next((root / "receipts").iterdir()).read_text())["status"], "unknown")
 
+    def test_telegram_transport_returns_only_confirmed_message_id(self):
+        with tempfile.TemporaryDirectory() as folder:
+            png = Path(folder) / "forecast.png"
+            png.write_bytes(b"\x89PNG\r\n\x1a\nexample")
+            requests = []
+            class Reply:
+                def __enter__(self):
+                    return self
+                def __exit__(self, *args):
+                    pass
+                def read(self, limit):
+                    assert limit == 4097
+                    return b'{"ok":true,"result":{"message_id":321,"chat":{"id":987654321}}}'
+            def opener(request, timeout):
+                requests.append((request, timeout))
+                return Reply()
+            self.assertEqual(delivery.send_telegram_photo(png, "forecast", "987654321", "123:secret", opener), 321)
+            request, timeout = requests[0]
+            self.assertEqual(request.full_url, "https://api.telegram.org/bot123:secret/sendPhoto")
+            self.assertEqual(timeout, 20)
+            self.assertIn(b"forecast", request.data)
+            self.assertIn(png.read_bytes(), request.data)
+            self.assertIn(b"987654321", request.data)
+            self.assertIn("multipart/form-data", request.headers["Content-type"])
+
+    def test_telegram_transport_rejects_unconfirmed_or_wrong_chat(self):
+        with tempfile.TemporaryDirectory() as folder:
+            png = Path(folder) / "forecast.png"
+            png.write_bytes(b"png")
+            class Reply:
+                def __init__(self, payload):
+                    self.payload = payload
+                def __enter__(self):
+                    return self
+                def __exit__(self, *args):
+                    pass
+                def read(self, limit):
+                    return self.payload
+            for payload in (b'{"ok":false}', b'{"ok":true,"result":{"message_id":0,"chat":{"id":987654321}}}',
+                            b'{"ok":true,"result":{"message_id":7,"chat":{"id":999}}}', b'not json'):
+                with self.subTest(payload=payload), self.assertRaises(ValueError):
+                    delivery.send_telegram_photo(png, "forecast", "987654321", "123:secret",
+                                                 lambda request, timeout: Reply(payload))
+
+    def test_telegram_transport_rejects_bad_inputs_before_network(self):
+        with tempfile.TemporaryDirectory() as folder:
+            png = Path(folder) / "forecast.png"
+            png.write_bytes(b"png")
+            def no_network(*args, **kwargs):
+                self.fail("unexpected network access")
+            for destination, token, caption in (("@channel", "123:secret", "caption"),
+                                                ("987654321", "bad/token", "caption"),
+                                                ("987654321", "123:secret", "x" * 1025)):
+                with self.subTest(destination=destination, token=token, caption=caption), self.assertRaises(ValueError):
+                    delivery.send_telegram_photo(png, caption, destination, token, no_network)
+
+    def test_telegram_network_failure_does_not_expose_token_or_retry(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            png = root / "forecast.png"
+            png.write_bytes(b"png")
+            now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
+            calls = []
+            def opener(request, timeout):
+                calls.append(1)
+                raise OSError("https://api.telegram.org/bot123:secret/sendPhoto failed")
+            def sender(path, text, destination):
+                return delivery.send_telegram_photo(path, text, destination, "123:secret", opener)
+            with self.assertRaisesRegex(RuntimeError, "outcome unknown") as error:
+                delivery.send_once(png, "forecast", "987654321", now, root / "receipts", sender)
+            self.assertNotIn("123:secret", str(error.exception))
+            with self.assertRaisesRegex(RuntimeError, "unknown"):
+                delivery.send_once(png, "forecast", "987654321", now, root / "receipts", sender)
+            self.assertEqual(calls, [1])
+
     def test_retry_refuses_changed_snapshot_or_tampered_preview(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

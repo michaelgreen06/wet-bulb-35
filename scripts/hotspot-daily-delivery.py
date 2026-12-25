@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Prepare a current archived forecast for a future no-agent Telegram delivery.
+"""Prepare a current archived forecast; provide a separately callable Telegram transport.
 
-Print caption and one MEDIA: PNG path for Hermes' native cron delivery. This
-script does not send messages, schedule jobs, fetch weather, or modify archives.
+The CLI prints caption and one MEDIA: PNG path for Hermes' native cron delivery.
+The CLI does not send messages, schedule jobs, fetch weather, or modify archives.
+The optional send_telegram_photo callback must be called only inside send_once.
 """
 import argparse
 import datetime as dt
@@ -12,7 +13,10 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
+import urllib.request
+import uuid
 
 PREVIEW_SCRIPT = Path(__file__).with_name("hotspot-daily-preview.py")
 spec = importlib.util.spec_from_file_location("hotspot_daily_preview", PREVIEW_SCRIPT)
@@ -81,6 +85,57 @@ def prepare(archive_dir, output_root, now):
     # once-per-day delivery separately, after confirming send success.
     # Native Hermes cron delivery strips this directive and sends the PNG.
     return caption.read_text(encoding="utf-8").strip() + "\nMEDIA:" + str(png.resolve())
+
+
+def send_telegram_photo(png, caption, destination, token, opener=urllib.request.urlopen):
+    """Send one photo; return only a confirmed message id in the requested chat.
+
+    Call only inside send_once's exclusive claim. An HTTP error/timeout can
+    have an unknown outcome and must never trigger an automatic retry.
+    """
+    if not isinstance(destination, str) or not re.fullmatch(r"-?[0-9]+", destination):
+        raise ValueError("destination must be a numeric Telegram chat id")
+    if not isinstance(token, str) or not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
+        raise ValueError("invalid Telegram bot token")
+    if not isinstance(caption, str) or not caption or len(caption) > 1024:
+        raise ValueError("Telegram photo caption exceeds limit or is empty")
+    png = Path(png)
+    if png.is_symlink() or not png.is_file() or not 0 < png.stat().st_size <= 10 * 1024 * 1024:
+        raise ValueError("preview PNG is unavailable or too large")
+    boundary = "WetBulbWatch" + uuid.uuid4().hex
+    data = bytearray()
+    for name, value in (("chat_id", destination.encode("ascii")),
+                        ("caption", caption.encode("utf-8"))):
+        data.extend(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n".encode("ascii"))
+        data.extend(value + b"\r\n")
+    data.extend((f"--{boundary}\r\nContent-Disposition: form-data; name=\"photo\"; "
+                 'filename="forecast.png"\r\nContent-Type: image/png\r\n\r\n').encode("ascii"))
+    data.extend(png.read_bytes())
+    data.extend(f"\r\n--{boundary}--\r\n".encode("ascii"))
+    request = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendPhoto",
+                                     data=bytes(data), method="POST",
+                                     headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    try:
+        with opener(request, timeout=20) as response:
+            payload = response.read(4097)
+    except Exception:
+        # urllib errors can include the token-bearing URL in their exception.
+        raise RuntimeError("Telegram transport failed; delivery outcome unknown") from None
+    try:
+        if len(payload) > 4096:
+            raise ValueError("oversized Telegram response")
+        result = json.loads(payload)
+        if result["ok"] is not True:
+            raise ValueError("Telegram did not confirm send")
+        message = result["result"]
+        message_id = message["message_id"]
+        chat_id = message["chat"]["id"]
+        if (type(message_id) is not int or message_id <= 0 or
+                type(chat_id) is not int or str(chat_id) != destination):
+            raise ValueError("unconfirmed Telegram message")
+        return message_id
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+        raise ValueError("Telegram response does not confirm delivery to requested chat") from None
 
 
 def send_once(png, caption, destination, now, receipt_root, sender):
