@@ -192,6 +192,39 @@ class DeliveryTests(unittest.TestCase):
                 delivery.send_once(png, "forecast", "987654321", now, root / "receipts", sender)
             self.assertEqual(calls, [1])
 
+    def test_deliver_uses_current_preview_and_fences_repeated_transport(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.archive(root / "archives", fixture.snapshot(), "snapshot.json.gz")
+            now = dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc)
+            calls = []
+            def sender(png, caption, destination, token):
+                calls.append((png.read_bytes(), caption, destination, token))
+                return 456
+            with patch.object(delivery.preview, "png_from_svg", return_value=b"png"), \
+                 patch.object(delivery, "send_telegram_photo", side_effect=sender):
+                first = delivery.deliver(root / "archives", root / "previews", root / "receipts",
+                                         "987654321", "123:secret", now)
+                second = delivery.deliver(root / "archives", root / "previews", root / "receipts",
+                                          "987654321", "123:secret", now)
+            self.assertEqual(first, second)
+            self.assertEqual(first["message_id"], 456)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0][0], b"png")
+            self.assertIn("Forecasts may change", calls[0][1])
+            self.assertEqual(calls[0][2:], ("987654321", "123:secret"))
+            self.assertEqual(json.loads(next((root / "receipts").iterdir()).read_text()), first)
+
+    def test_deliver_refuses_bad_credentials_before_creating_preview_or_receipt(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for destination, token in (("@channel", "123:secret"), ("987654321", "bad/token")):
+                with self.subTest(destination=destination), self.assertRaises(ValueError):
+                    delivery.deliver(root / "missing", root / "previews", root / "receipts",
+                                     destination, token, dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc))
+            self.assertFalse((root / "previews").exists())
+            self.assertFalse((root / "receipts").exists())
+
     def test_retry_refuses_changed_snapshot_or_tampered_preview(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Prepare a current archived forecast; provide a separately callable Telegram transport.
+"""Prepare current archived forecasts and provide receipt-guarded delivery.
 
 The CLI prints caption and one MEDIA: PNG path for Hermes' native cron delivery.
 The CLI does not send messages, schedule jobs, fetch weather, or modify archives.
-The optional send_telegram_photo callback must be called only inside send_once.
+The separately callable deliver() wires send_telegram_photo under send_once.
 """
 import argparse
 import datetime as dt
@@ -59,7 +59,8 @@ def select_snapshot(directory, now):
     return max(candidates)[2]
 
 
-def prepare(archive_dir, output_root, now):
+def prepare_artifacts(archive_dir, output_root, now):
+    """Return a validated current PNG and caption, reusing only identical artifacts."""
     snapshot = select_snapshot(archive_dir, now)
     document = read_snapshot(snapshot)
     window = preview.archive.utc(document["validFrom"])
@@ -81,10 +82,26 @@ def prepare(archive_dir, output_root, now):
             raise ValueError("existing preview differs from current forecast")
     else:
         png, caption = preview.write_preview(document, target)
-    # Preparation retry may replay this output; actual transport must enforce
-    # once-per-day delivery separately, after confirming send success.
+    return png, caption
+
+
+def prepare(archive_dir, output_root, now):
+    png, caption = prepare_artifacts(archive_dir, output_root, now)
     # Native Hermes cron delivery strips this directive and sends the PNG.
+    # Preparation is not a send; only deliver() enters the receipt-guarded transport.
     return caption.read_text(encoding="utf-8").strip() + "\nMEDIA:" + str(png.resolve())
+
+
+def deliver(archive_dir, output_root, receipt_root, destination, token, now):
+    """Send the current archived preview once per UTC day, with no weather fetches."""
+    if not isinstance(destination, str) or not re.fullmatch(r"-?[0-9]+", destination):
+        raise ValueError("destination must be a numeric Telegram chat id")
+    if not isinstance(token, str) or not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
+        raise ValueError("invalid Telegram bot token")
+    png, caption_path = prepare_artifacts(archive_dir, output_root, now)
+    caption = caption_path.read_text(encoding="utf-8").strip()
+    return send_once(png, caption, destination, now, receipt_root,
+                     lambda path, text, chat: send_telegram_photo(path, text, chat, token))
 
 
 def send_telegram_photo(png, caption, destination, token, opener=urllib.request.urlopen):
@@ -142,7 +159,7 @@ def send_once(png, caption, destination, now, receipt_root, sender):
     """Fence an uncertain send; persist success only after a confirmed message id.
 
     The caller owns transport and must not retry a send with unknown outcome.
-    This is not wired into the prepare-only CLI or any cron job yet.
+    The prepare-only CLI does not call this function or send messages.
     """
     if now.tzinfo is None or now.utcoffset() != dt.timedelta(0):
         raise ValueError("current time must be UTC")
