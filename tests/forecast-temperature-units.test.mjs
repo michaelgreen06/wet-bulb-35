@@ -6,13 +6,13 @@ import { clientRuntimeSource, pageHtml } from "../lib/page-renderer.mjs";
 const city = { name: "Houston", state: "Texas", country: "United States", lat: 29.76, lng: -95.37 };
 const dates = ["2026-09-20", "2026-09-21", "2026-09-22", "2026-09-23", "2026-09-24"];
 
-async function run({ unit = null, language = "en-US", noPeak = false, invalidPeak = null, invalidPeakTime = null, invalidDate = null, retrievedAt = "2026-09-20T15:00:00Z" } = {}) {
+async function run({ unit = null, language = "en-US", noPeak = false, invalidPeak = null, invalidPeakTime = null, invalidDate = null, retrievedAt = "2026-09-20T15:00:00Z", now = "2026-09-20T15:00:00Z" } = {}) {
   const dom = new JSDOM(pageHtml(city, { forecastEnabled: true }), {
     url: "https://www.wetbulb35.com/wetbulb-temperature/united-states/texas/houston/",
     runScripts: "outside-only",
   });
   Object.defineProperty(dom.window.navigator, "language", { value: language, configurable: true });
-  dom.window.Date.now = () => Date.parse("2026-09-20T15:00:00Z");
+  dom.window.Date.now = () => Date.parse(now);
   if (unit) dom.window.localStorage.setItem("wetbulb35.temperatureUnit", unit);
   const requests = [];
   dom.window.fetch = async (url) => {
@@ -106,6 +106,16 @@ test("duplicate or skipped forecast days cannot appear as a complete five-day fo
     assert.equal(requests.filter((url) => url.startsWith("/api/forecast?")).length, 1);
     dom.window.close();
   }
+});
+
+test("forecast starting before the current local day is marked stale even when recently retrieved", async () => {
+  const result = await run({ retrievedAt: "2026-09-22T15:00:00Z", now: "2026-09-22T15:00:00Z" });
+  const doc = result.dom.window.document;
+  assert.equal(doc.querySelector("[data-forecast-status]").textContent, "Stale");
+  assert.equal(doc.querySelectorAll("[data-forecast-days] > div").length, 5);
+  assert.match(doc.querySelector("[data-forecast-updated]").textContent, /forecast window may be out of date/i);
+  assert.equal(result.requests.filter((url) => url.startsWith("/api/forecast?")).length, 1);
+  result.dom.window.close();
 });
 
 test("old or future-dated forecast retrieval stays readable with a visible stale warning", async () => {
