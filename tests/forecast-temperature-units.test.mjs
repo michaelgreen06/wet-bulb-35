@@ -163,6 +163,18 @@ test("missing or implausible local offset keeps forecast cards but cannot claim 
   }
 });
 
+test("unknown local offset retains the valid no-remaining-peak sentinel without claiming today", async () => {
+  const { dom, requests } = await run({ utcOffsetSeconds: null, noPeak: true });
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector("[data-forecast-status]").textContent, "Stale");
+  assert.equal(doc.querySelectorAll("[data-forecast-days] > div").length, 5);
+  assert.match(doc.querySelector("[data-forecast-days] > div").textContent, /No upcoming hourly peak for this day/);
+  assert.doesNotMatch(doc.querySelector("[data-forecast-days] > div").textContent, /Today \(remaining hours\)/);
+  assert.match(doc.querySelector("[data-forecast-updated]").textContent, /local forecast date unknown/i);
+  assert.equal(requests.filter((url) => url.startsWith("/api/forecast?")).length, 1);
+  dom.window.close();
+});
+
 test("old or future-dated forecast retrieval stays readable with a visible stale warning", async () => {
   for (const retrievedAt of ["2026-09-19T12:00:00Z", "2026-09-20T16:00:00Z"]) {
     const { dom, requests } = await run({ retrievedAt });
