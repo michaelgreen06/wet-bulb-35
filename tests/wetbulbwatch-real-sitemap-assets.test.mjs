@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { generateSitemaps } from "../scripts/generate-sitemaps.js";
 import { prepareWetBulbWatchAssets } from "../scripts/prepare-wetbulbwatch-preview-assets.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -34,6 +35,31 @@ test("migration preview rewrites every committed sitemap member and preserves th
       assert.ok(migrated.includes(`<loc>${newOrigin}/`), `member missing new location: ${name}`);
       assert.ok(!migrated.includes("wetbulb35.com"), `member retains old host: ${name}`);
     }
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("new-host sitemap regeneration preserves every route and lastmod, but requires an explicit origin", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-regenerate-"));
+  try {
+    const dataPath = path.join(root, "scripts/resolved_cities.json");
+    const lastmod = "2026-09-13";
+    const oldDir = path.join(temp, "old");
+    const newDir = path.join(temp, "new");
+    const oldResult = generateSitemaps({ dataPath, outputDir: oldDir, baseUrl: oldOrigin, lastmod });
+    const newResult = generateSitemaps({ dataPath, outputDir: newDir, baseUrl: newOrigin, lastmod });
+    assert.deepEqual(newResult, oldResult);
+    for (const name of ["sitemap.xml", ...oldResult.members.map((member) => `sitemaps/${member}`)]) {
+      const oldXml = fs.readFileSync(path.join(oldDir, name), "utf8");
+      const newXml = fs.readFileSync(path.join(newDir, name), "utf8");
+      assert.equal(newXml, oldXml.replaceAll(oldOrigin, newOrigin), name);
+      assert.ok(!newXml.includes("wetbulb35.com"), name);
+    }
+    const generator = fs.readFileSync(path.join(root, "scripts/generate-sitemaps.js"), "utf8");
+    assert.match(generator, /NEXT_PUBLIC_SITE_URL \|\| DEFAULT_BASE_URL/);
+    const checklist = fs.readFileSync(path.join(root, "docs/wetbulbwatch-migration-checklist.md"), "utf8");
+    assert.match(checklist, /sitemap regeneration.*old-host default.*NEXT_PUBLIC_SITE_URL/is);
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
