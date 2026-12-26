@@ -59,7 +59,11 @@ def render(document):
                   "</svg>"])
     # Cron delivery parses MEDIA: directives from stdout. Never allow a
     # location name from the processed feed to forge an attachment directive.
-    safe_place = re.sub(r"[\x00-\x1f\x7f]", " ", rows[0]["name"] + ", " + rows[0]["country"])
+    def short_label(value, limit):
+        clean = re.sub(r"[\x00-\x1f\x7f]", " ", value)
+        return clean if len(clean) <= limit else clean[:limit - 1] + "…"
+
+    safe_place = short_label(rows[0]["name"], 80) + ", " + short_label(rows[0]["country"], 60)
     caption = ("WetBulbWatch · Top 10 global wet bulb forecast (forecast, not observations)\n"
                f"Window: {window}\n"
                f"Highest: {safe_place} — {rows[0]['maximumWetBulbC']:.1f}°C\n"

@@ -41,6 +41,18 @@ class PreviewTests(unittest.TestCase):
         self.assertIn("Romps", caption)
         self.assertEqual((svg, caption), preview.render(document))
 
+    def test_long_valid_location_keeps_photo_caption_deliverable(self):
+        document = fixture.snapshot()
+        document["hotspots"][0]["name"] = "Very long place " + "x" * 2000
+        document["hotspots"][0]["country"] = "Testland " + "🌡" * 2000
+        svg, caption = preview.render(document)
+        self.assertIn("Very long place", svg)
+        self.assertIn("Very long place", caption)
+        self.assertIn("Testland", caption)
+        self.assertIn("…", caption)
+        self.assertIn("Source: ECMWF IFS via Open-Meteo", caption)
+        self.assertLessEqual(len(caption.encode("utf-16-le")) // 2, 1024)
+
     def test_rejects_invalid_rankings_and_escapes_untrusted_location_names(self):
         document = fixture.snapshot()
         document["hotspots"][0]["rank"] = 2
