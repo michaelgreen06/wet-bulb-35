@@ -22,7 +22,8 @@ export default {
     let decodedPath = url.pathname;
     let blocked = false;
     for (let depth = 0; depth < 8; depth++) {
-      const routePath = decodedPath.replaceAll("\\", "/");
+      // A downstream router may coalesce repeated slashes before matching /api.
+      const routePath = decodedPath.replaceAll("\\", "/").replace(/\/+/g, "/");
       if (routePath === "/api" || routePath.startsWith("/api/") || routePath.split("/").some((part) => part === "." || part === "..")) {
         blocked = true;
         break;
@@ -35,7 +36,7 @@ export default {
         break;
       }
     }
-    const finalRoutePath = decodedPath.replaceAll("\\", "/");
+    const finalRoutePath = decodedPath.replaceAll("\\", "/").replace(/\/+/g, "/");
     if (blocked || decodedPath.includes("%") || finalRoutePath === "/api" || finalRoutePath.startsWith("/api/")) {
       return new Response(request.method === "HEAD" ? null : "Old-host API service required", {
         status: 503,

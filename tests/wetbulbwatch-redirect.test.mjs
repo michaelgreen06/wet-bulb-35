@@ -41,7 +41,7 @@ test("old API requests never redirect to an unverified new-host endpoint", async
   for (const host of ["wetbulb35.com", "www.wetbulb35.com"]) {
     for (const method of ["GET", "HEAD"]) {
       const deepAlias = Array.from({ length: 9 }, (_, index) => index).reduce((path) => path.replaceAll("%", "%25"), "/%61pi/weather");
-      for (const pathname of ["/api/weather?lat=1&lon=2", "/api/forecast", "/api/inhabited-hotspots", "/api/", "/api", "/%61pi/weather", "/api%2Fweather", "/%61pi%2fweather", "/%2561pi/weather", "/api%252Fweather", "/api%255cweather", "/safe/%252e%252e/api/weather", "/safe/..%252fapi/weather", deepAlias]) {
+      for (const pathname of ["/api/weather?lat=1&lon=2", "/api/forecast", "/api/inhabited-hotspots", "/api/", "/api", "/%61pi/weather", "/api%2Fweather", "/%61pi%2fweather", "/%2561pi/weather", "/api%252Fweather", "/api%255cweather", "/%2fapi/weather", "/%252fapi/weather", "/safe/%252e%252e/api/weather", "/safe/..%252fapi/weather", deepAlias]) {
         const response = await worker.fetch(new Request(`https://${host}${pathname}`, { method }));
         assert.equal(response.status, 503, `${method} ${host}${pathname}`);
         assert.equal(response.headers.get("location"), null);
