@@ -53,6 +53,20 @@ class PreviewTests(unittest.TestCase):
         self.assertIn("Source: ECMWF IFS via Open-Meteo", caption)
         self.assertLessEqual(len(caption.encode("utf-16-le")) // 2, 1024)
 
+    def test_long_valid_provenance_keeps_caption_deliverable(self):
+        document = fixture.snapshot()
+        document["discovery"]["source"] = "ECMWF IFS " + "🌡" * 1200
+        document["provider"]["name"] = "Open-Meteo " + "x" * 1200
+        document["method"]["name"] = "Romps " + "y" * 1200
+        document["method"]["version"] = "1.0 " + "z" * 1200
+        svg, caption = preview.render(document)
+        self.assertIn("ECMWF IFS", caption)
+        self.assertIn("Open-Meteo", caption)
+        self.assertIn("Romps", caption)
+        self.assertIn("…", caption)
+        self.assertLessEqual(len(caption.encode("utf-16-le")) // 2, 1024)
+        self.assertLess(len(svg), 10000)
+
     def test_rejects_invalid_rankings_and_escapes_untrusted_location_names(self):
         document = fixture.snapshot()
         document["hotspots"][0]["rank"] = 2

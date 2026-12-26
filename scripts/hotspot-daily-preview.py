@@ -27,9 +27,16 @@ def render(document):
     archive.validate(document)
     window = (document["validFrom"][:16].replace("T", " ") + "–" +
               document["validTo"][:16].replace("T", " ") + " UTC")
-    provider = document["provider"]["name"]
-    model = document["discovery"]["source"]
-    method = document["method"]["name"] + " v" + document["method"]["version"]
+    # Processed provenance is validated but has no field-length limits. Keep
+    # the PNG readable and the Telegram caption under its UTF-16 photo limit.
+    def short_label(value, limit):
+        clean = re.sub(r"[\x00-\x1f\x7f]", " ", value)
+        return clean if len(clean) <= limit else clean[:limit - 1] + "…"
+
+    provider = short_label(document["provider"]["name"], 48)
+    model = short_label(document["discovery"]["source"], 32)
+    method = (short_label(document["method"]["name"], 32) + " v" +
+              short_label(document["method"]["version"], 20))
     attribution = f"{model} via {provider} · {method} wet-bulb method"
     rows = document["hotspots"][:10]
 
@@ -59,10 +66,6 @@ def render(document):
                   "</svg>"])
     # Cron delivery parses MEDIA: directives from stdout. Never allow a
     # location name from the processed feed to forge an attachment directive.
-    def short_label(value, limit):
-        clean = re.sub(r"[\x00-\x1f\x7f]", " ", value)
-        return clean if len(clean) <= limit else clean[:limit - 1] + "…"
-
     safe_place = short_label(rows[0]["name"], 80) + ", " + short_label(rows[0]["country"], 60)
     caption = ("WetBulbWatch · Top 10 global wet bulb forecast (forecast, not observations)\n"
                f"Window: {window}\n"
