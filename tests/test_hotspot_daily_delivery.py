@@ -215,6 +215,21 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(calls[0][2:], ("987654321", "123:secret"))
             self.assertEqual(json.loads(next((root / "receipts").iterdir()).read_text()), first)
 
+    def test_deliver_rejects_overlong_caption_without_claiming_day(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.archive(root / "archives", fixture.snapshot(), "snapshot.json.gz")
+            now = dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc)
+            with patch.object(delivery, "prepare_artifacts", return_value=(root / "forecast.png", root / "caption.txt")), \
+                 patch.object(delivery, "send_telegram_photo", side_effect=ValueError("caption exceeds")) as send:
+                (root / "forecast.png").write_bytes(b"png")
+                (root / "caption.txt").write_text("é" * 1025)
+                with self.assertRaisesRegex(ValueError, "caption exceeds"):
+                    delivery.deliver(root / "archives", root / "previews", root / "receipts",
+                                     "987654321", "123:secret", now)
+                send.assert_not_called()
+            self.assertFalse((root / "receipts").exists())
+
     def test_deliver_refuses_bad_credentials_before_creating_preview_or_receipt(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

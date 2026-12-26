@@ -100,6 +100,10 @@ def deliver(archive_dir, output_root, receipt_root, destination, token, now):
         raise ValueError("invalid Telegram bot token")
     png, caption_path = prepare_artifacts(archive_dir, output_root, now)
     caption = caption_path.read_text(encoding="utf-8").strip()
+    # A deterministic validation failure must not consume the day's exclusive
+    # receipt claim. Only the transport's uncertain outcome needs that fence.
+    if not caption or len(caption) > 1024:
+        raise ValueError("Telegram photo caption exceeds limit or is empty")
     return send_once(png, caption, destination, now, receipt_root,
                      lambda path, text, chat: send_telegram_photo(path, text, chat, token))
 
