@@ -199,7 +199,8 @@ class DeliveryTests(unittest.TestCase):
                 self.fail("unexpected network access")
             for destination, token, caption in (("@channel", "123:secret", "caption"),
                                                 ("987654321", "bad/token", "caption"),
-                                                ("987654321", "123:secret", "x" * 1025)):
+                                                ("987654321", "123:secret", "x" * 1025),
+                                                ("987654321", "123:secret", "🌡" * 600)):
                 with self.subTest(destination=destination, token=token, caption=caption), self.assertRaises(ValueError):
                     delivery.send_telegram_photo(png, caption, destination, token, no_network)
 
@@ -254,6 +255,22 @@ class DeliveryTests(unittest.TestCase):
                  patch.object(delivery, "send_telegram_photo", side_effect=ValueError("caption exceeds")) as send:
                 (root / "forecast.png").write_bytes(b"png")
                 (root / "caption.txt").write_text("é" * 1025)
+                with self.assertRaisesRegex(ValueError, "caption exceeds"):
+                    delivery.deliver(root / "archives", root / "previews", root / "receipts",
+                                     "987654321", "123:secret", now)
+                send.assert_not_called()
+            self.assertFalse((root / "receipts").exists())
+
+    def test_deliver_rejects_utf16_overlong_caption_before_claiming_day(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            now = dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc)
+            png = root / "forecast.png"
+            caption = root / "caption.txt"
+            png.write_bytes(b"png")
+            caption.write_text("🌡" * 600)
+            with patch.object(delivery, "prepare_artifacts", return_value=(png, caption)), \
+                 patch.object(delivery, "send_telegram_photo") as send:
                 with self.assertRaisesRegex(ValueError, "caption exceeds"):
                     delivery.deliver(root / "archives", root / "previews", root / "receipts",
                                      "987654321", "123:secret", now)

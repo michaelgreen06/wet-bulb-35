@@ -94,6 +94,12 @@ def prepare(archive_dir, output_root, now):
     return caption.read_text(encoding="utf-8").strip() + "\nMEDIA:" + str(png.resolve())
 
 
+def valid_photo_caption(caption):
+    # Telegram measures text offsets in UTF-16 units. Count astral symbols as
+    # two units so a rejected caption cannot consume the day's send receipt.
+    return isinstance(caption, str) and bool(caption) and len(caption.encode("utf-16-le")) // 2 <= 1024
+
+
 def deliver(archive_dir, output_root, receipt_root, destination, token, now):
     """Send the current archived preview once per UTC day, with no weather fetches."""
     if not isinstance(destination, str) or not re.fullmatch(r"-?[0-9]+", destination):
@@ -104,7 +110,7 @@ def deliver(archive_dir, output_root, receipt_root, destination, token, now):
     caption = caption_path.read_text(encoding="utf-8").strip()
     # A deterministic validation failure must not consume the day's exclusive
     # receipt claim. Only the transport's uncertain outcome needs that fence.
-    if not caption or len(caption) > 1024:
+    if not valid_photo_caption(caption):
         raise ValueError("Telegram photo caption exceeds limit or is empty")
     return send_once(png, caption, destination, now, receipt_root,
                      lambda path, text, chat: send_telegram_photo(path, text, chat, token))
@@ -120,7 +126,7 @@ def send_telegram_photo(png, caption, destination, token, opener=urllib.request.
         raise ValueError("destination must be a numeric Telegram chat id")
     if not isinstance(token, str) or not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
         raise ValueError("invalid Telegram bot token")
-    if not isinstance(caption, str) or not caption or len(caption) > 1024:
+    if not valid_photo_caption(caption):
         raise ValueError("Telegram photo caption exceeds limit or is empty")
     png = Path(png)
     if png.is_symlink() or not png.is_file() or not 0 < png.stat().st_size <= 10 * 1024 * 1024:
