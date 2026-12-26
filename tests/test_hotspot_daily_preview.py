@@ -110,6 +110,30 @@ class PreviewTests(unittest.TestCase):
         self.assertLessEqual(len(caption.encode("utf-16-le")) // 2, 1024)
         self.assertLess(len(svg), 10000)
 
+    def test_long_provenance_remains_inside_graphic_footer(self):
+        document = fixture.snapshot()
+        document["discovery"]["source"] = "ECMWF IFS " + "東京" * 50
+        document["provider"]["name"] = "Open-Meteo " + "日本" * 50
+        document["method"]["name"] = "Romps " + "東京" * 50
+        document["method"]["version"] = "1.0 " + "日本" * 50
+        svg, caption = preview.render(document)
+        root = ET.fromstring(svg)
+        footer = [node.text or "" for node in root.findall("{http://www.w3.org/2000/svg}text")
+                  if int(node.attrib["y"]) > 900]
+        self.assertEqual(len(footer), 3)
+        self.assertIn("ECMWF IFS", footer[0])
+        self.assertIn("Open-Meteo", footer[0])
+        self.assertIn("Romps", footer[1])
+        self.assertIn("Forecast, not observations", footer[2])
+        import unicodedata
+        for line in footer:
+            width = sum(2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+                        for char in line)
+            self.assertLessEqual(width, 75, line)
+        self.assertIn("model initialized", caption)
+        if shutil.which("rsvg-convert"):
+            self.assertEqual(preview.png_from_svg(svg)[:8], b"\x89PNG\r\n\x1a\n")
+
     def test_rejects_invalid_rankings_and_escapes_untrusted_location_names(self):
         document = fixture.snapshot()
         document["hotspots"][0]["rank"] = 2

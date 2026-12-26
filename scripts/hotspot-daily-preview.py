@@ -72,6 +72,11 @@ def render(document):
             used += width
         return "".join(prefix) + "…"
 
+    # Keep graphic attribution on separate, width-bounded lines. The caption
+    # retains fuller (still bounded) provenance and model initialization.
+    graphic_source = f"Source: {fit_label(model, 24)} via {fit_label(provider, 24)}"
+    graphic_method = (f"Method: {fit_label(short_label(document['method']['name'], 32), 26)} v"
+                      f"{fit_label(short_label(document['method']['version'], 20), 12)} wet-bulb")
     for row in rows:
         y = 248 + (row["rank"] - 1) * 66
         # Bound actual wide-glyph occupancy, not just codepoint count, and
@@ -84,8 +89,9 @@ def render(document):
                       text(96, y, f'{row["rank"]:02d}', 28, "#7cdbf4", "bold"),
                       text(160, y, label, 25),
                       text(920, y, f'{row["maximumWetBulbC"]:.1f}°C', 29, "#ffffff", "bold")])
-    lines.extend([text(82, 939, attribution, 21),
-                  text(82, 978, "Forecast, not observations · Values may change", 21, "#b6cadc"),
+    lines.extend([text(82, 920, graphic_source, 21),
+                  text(82, 950, graphic_method, 21),
+                  text(82, 985, "Forecast, not observations · Values may change", 21, "#b6cadc"),
                   "</svg>"])
     # Cron delivery parses MEDIA: directives from stdout. Never allow a
     # location name from the processed feed to forge an attachment directive.
