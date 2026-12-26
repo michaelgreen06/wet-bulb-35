@@ -32,6 +32,12 @@ export function prepareWetBulbWatchAssets({
   if (!indexText.includes(OLD) || !robotsText.includes(`Sitemap: ${OLD}/sitemap.xml`)) {
     throw new Error("Source sitemap or robots missing expected old origin");
   }
+  for (const line of robotsText.split(/\r?\n/)) {
+    const directive = line.match(/^\s*Sitemap\s*:(.*)$/i);
+    if (directive && ![`${OLD}/sitemap.xml`, `${OLD_APEX}/sitemap.xml`].includes(directive[1].trim())) {
+      throw new Error(`Unexpected robots sitemap: ${directive[1].trim()}`);
+    }
+  }
   const memberNames = new Set(names);
   const indexedNames = new Set();
   for (const match of indexText.matchAll(/<loc>([^<]+)<\/loc>/g)) {

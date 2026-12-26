@@ -42,7 +42,7 @@ test("preview sitemap and robots remove old apex URLs without changing unrelated
     fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
     fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
     fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>\n<loc>https://wetbulb35.com/other/</loc>\n<lastmod>2026-09-13</lastmod>`);
-    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml\n# https://wetbulb35.com/other/`);
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml\nSitemap: https://wetbulb35.com/sitemap.xml\n# https://wetbulb35.com/other/`);
     prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target });
     for (const name of ["sitemap.xml", "sitemaps/cities.xml", "robots.txt"]) {
       const body = fs.readFileSync(path.join(target, name), "utf8");
@@ -156,6 +156,22 @@ test("preview preparation rejects foreign sitemap index origins before creating 
     fs.writeFileSync(path.join(source, "sitemaps/present.xml"), `<urlset><loc>${OLD}/</loc></urlset>`);
     fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
     assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /unexpected sitemap index URL/i);
+    assert.ok(!fs.existsSync(target));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("preview preparation rejects foreign robots sitemap directives", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-robots-origin-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/present.xml</loc>`);
+    fs.writeFileSync(path.join(source, "sitemaps/present.xml"), `<loc>${OLD}/</loc>`);
+    fs.writeFileSync(path.join(source, "robots.txt"), `User-agent: *\nSitemap: ${OLD}/sitemap.xml\nSitemap: https://foreign.example/sitemap.xml\n`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /unexpected robots sitemap/i);
     assert.ok(!fs.existsSync(target));
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
