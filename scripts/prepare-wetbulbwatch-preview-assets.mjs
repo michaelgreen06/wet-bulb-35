@@ -35,15 +35,19 @@ export function prepareWetBulbWatchAssets({
   if (!names.length) throw new Error("Source assets missing sitemap members");
   const indexText = fs.readFileSync(index, "utf8");
   const robotsText = fs.readFileSync(robots, "utf8");
-  if (![OLD, OLD_APEX].some((origin) => indexText.includes(`${origin}/sitemaps/`)) || !robotsText.includes(`Sitemap: ${OLD}/sitemap.xml`)) {
+  if (![OLD, OLD_APEX].some((origin) => indexText.includes(`${origin}/sitemaps/`))) {
     throw new Error("Source sitemap or robots missing expected old origin");
   }
+  let hasOldRobotsSitemap = false;
   for (const line of robotsText.split(/\r?\n/)) {
     const directive = line.match(/^\s*Sitemap\s*:(.*)$/i);
-    if (directive && ![`${OLD}/sitemap.xml`, `${OLD_APEX}/sitemap.xml`].includes(directive[1].trim())) {
+    if (!directive) continue;
+    if (![`${OLD}/sitemap.xml`, `${OLD_APEX}/sitemap.xml`].includes(directive[1].trim())) {
       throw new Error(`Unexpected robots sitemap: ${directive[1].trim()}`);
     }
+    hasOldRobotsSitemap = true;
   }
+  if (!hasOldRobotsSitemap) throw new Error("Source robots missing expected old sitemap directive");
   const memberNames = new Set(names);
   const indexedNames = new Set();
   for (const match of withoutXmlComments(indexText).matchAll(/<loc>([^<]+)<\/loc>/g)) {

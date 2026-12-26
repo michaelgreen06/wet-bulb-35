@@ -72,6 +72,26 @@ test("preview accepts old apex sitemap index member URLs without changing member
   }
 });
 
+test("preview accepts an apex-only old robots sitemap directive", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-apex-robots-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>`);
+    fs.writeFileSync(path.join(source, "robots.txt"), "User-agent: *\nSitemap: https://wetbulb35.com/sitemap.xml\n");
+    assert.equal(prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }).sitemapMembers, 1);
+    assert.equal(fs.readFileSync(path.join(target, "robots.txt"), "utf8"), `User-agent: *\nSitemap: ${NEW}/sitemap.xml\n`);
+    fs.rmSync(target, { recursive: true });
+    fs.writeFileSync(path.join(source, "robots.txt"), `User-agent: *\n# Sitemap: ${OLD}/sitemap.xml\n`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /robots missing expected old sitemap directive/i);
+    assert.ok(!fs.existsSync(target));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview preparation fails closed for incomplete assets and does not create output", () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "wetbulbwatch-missing-"));
   try {
