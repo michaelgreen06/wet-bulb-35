@@ -12,6 +12,15 @@ export default {
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method Not Allowed", { status: 405, headers: { allow: "GET, HEAD", "strict-transport-security": HSTS } });
     }
+    // The new-host API is not production-equivalent yet. Keep the old API
+    // service attached until parity is verified; never permanently redirect
+    // its clients (including the independent forecast archiver) to a 404.
+    if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+      return new Response(request.method === "HEAD" ? null : "Old-host API service required", {
+        status: 503,
+        headers: { "cache-control": "no-store", "strict-transport-security": HSTS },
+      });
+    }
 
     url.protocol = "https:";
     url.hostname = NEW_HOST;
