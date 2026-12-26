@@ -22,7 +22,7 @@ test("encoded path and trailing slash are not rewritten", async () => {
 });
 
 test("unknown hosts do not redirect and new canonical is not redirected", async () => {
-  for (const host of ["evil.example", "www.wetbulbwatch.com", "wetbulb35.com.evil.example"]) {
+  for (const host of ["evil.example", "wetbulbwatch.com", "www.wetbulbwatch.com", "wetbulb35.com.evil.example"]) {
     const response = await worker.fetch(new Request(`https://${host}/path?x=1`));
     assert.equal(response.status, 404);
     assert.equal(response.headers.get("location"), null);

@@ -89,6 +89,11 @@ test("new-host security-header parity is characterized without inheriting privat
   assert.match(checklist, /Cloudflare zone-level.*new zone/s);
 });
 
+test("new-domain apex requires an explicit redirect or non-serving decision before cutover", () => {
+  const checklist = fs.readFileSync(path.join(root, "docs/wetbulbwatch-migration-checklist.md"), "utf8");
+  assert.match(checklist, /wetbulbwatch\.com` apex.*www\.wetbulbwatch\.com.*redirect.*rollback/i);
+});
+
 test("hotspot health monitor remains pinned to the old public API until a separately approved migration", () => {
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/hotspot-snapshot-monitor.yml"), "utf8");
   const monitor = fs.readFileSync(path.join(root, "scripts/check-hotspot-public-status.mjs"), "utf8");
