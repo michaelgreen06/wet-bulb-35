@@ -15,7 +15,16 @@ export default {
     // The new-host API is not production-equivalent yet. Keep the old API
     // service attached until parity is verified; never permanently redirect
     // its clients (including the independent forecast archiver) to a 404.
-    if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+    // URL.pathname retains percent-encoded letters and slashes. Guard decoded
+    // API aliases too, so a downstream decoder cannot turn a cached 308 into
+    // a permanent redirect of an old-host API client.
+    let decodedPath;
+    try {
+      decodedPath = decodeURIComponent(url.pathname);
+    } catch {
+      decodedPath = url.pathname;
+    }
+    if (decodedPath === "/api" || decodedPath.startsWith("/api/")) {
       return new Response(request.method === "HEAD" ? null : "Old-host API service required", {
         status: 503,
         headers: { "cache-control": "no-store", "strict-transport-security": HSTS },
