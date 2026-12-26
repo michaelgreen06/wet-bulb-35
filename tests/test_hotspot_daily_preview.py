@@ -77,6 +77,25 @@ class PreviewTests(unittest.TestCase):
         self.assertTrue(label.text.endswith("…"))
         self.assertLessEqual(len(label.text), 45)
 
+    def test_wide_location_characters_do_not_push_temperature_off_graphic(self):
+        document = fixture.snapshot()
+        document["hotspots"][0]["name"] = "東京" * 30
+        document["hotspots"][0]["country"] = "日本"
+        svg, _ = preview.render(document)
+        label = ET.fromstring(svg).find("{http://www.w3.org/2000/svg}text[@x='160']")
+        if label is None or label.text is None:
+            self.fail("first location label is missing")
+        self.assertTrue(label.text.startswith("東京"))
+        self.assertTrue(label.text.endswith(", 日本"))
+        self.assertIn("…", label.text)
+        # Wide glyphs consume roughly twice the horizontal budget of Latin.
+        import unicodedata
+        width = sum(2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+                    for char in label.text)
+        self.assertLessEqual(width, 45)
+        if shutil.which("rsvg-convert"):
+            self.assertEqual(preview.png_from_svg(svg)[:8], b"\x89PNG\r\n\x1a\n")
+
     def test_long_valid_provenance_keeps_caption_deliverable(self):
         document = fixture.snapshot()
         document["discovery"]["source"] = "ECMWF IFS " + "🌡" * 1200

@@ -14,6 +14,7 @@ import re
 import struct
 import subprocess
 import tempfile
+import unicodedata
 
 ARCHIVE_SCRIPT = Path(__file__).with_name("archive-hotspot-snapshot.py")
 spec = importlib.util.spec_from_file_location("archive_hotspot_snapshot", ARCHIVE_SCRIPT)
@@ -54,19 +55,30 @@ def render(document):
              text(82, 102, "WetBulbWatch", 48, "#ffffff", "bold"),
              text(82, 151, "TOP 10 GLOBAL WET BULB FORECAST", 30, "#7cdbf4", "bold"),
              text(82, 198, window, 24)]
+    def display_width(value):
+        return sum(2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+                   for char in value)
+
+    def fit_label(value, budget):
+        if display_width(value) <= budget:
+            return value
+        used = 0
+        prefix = []
+        for char in value:
+            width = display_width(char)
+            if used + width > budget - 1:
+                break
+            prefix.append(char)
+            used += width
+        return "".join(prefix) + "…"
+
     for row in rows:
         y = 248 + (row["rank"] - 1) * 66
-        # Reserve room for the country even when the city name is long, so
-        # the graphic does not lose the location context. The caption remains
-        # a summary rather than a lossless copy of place names.
-        country = row["country"]
-        if len(country) > 20:
-            country = country[:19] + "…"
+        # Bound actual wide-glyph occupancy, not just codepoint count, and
+        # reserve room for the country before shortening the city name.
+        country = fit_label(row["country"], 20)
         suffix = ", " + country
-        name = row["name"]
-        room = 45 - len(suffix)
-        if len(name) > room:
-            name = name[:room - 1] + "…"
+        name = fit_label(row["name"], 45 - display_width(suffix))
         label = name + suffix
         lines.extend([f'<rect x="72" y="{y-36}" width="1056" height="54" rx="12" fill="#1b3555"/>',
                       text(96, y, f'{row["rank"]:02d}', 28, "#7cdbf4", "bold"),
