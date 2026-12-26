@@ -61,6 +61,20 @@ class DeliveryTests(unittest.TestCase):
                 delivery.select_snapshot(root, now)
             self.assertTrue(future_path.exists())
 
+    def test_snapshot_generated_before_model_initialization_cannot_displace_current_forecast(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            now = dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc)
+            published = self.archive(root, fixture.snapshot(), "published.json.gz")
+            impossible = fixture.snapshot()
+            impossible["discovery"]["initialization"] = "2026-12-23T10:00:00Z"
+            impossible["generatedAt"] = "2026-12-23T09:00:00Z"
+            self.archive(root, impossible, "impossible.json.gz")
+            self.assertEqual(delivery.select_snapshot(root, now), published)
+            published.unlink()
+            with self.assertRaisesRegex(ValueError, "no current"):
+                delivery.select_snapshot(root, now)
+
     def test_invalid_and_symlink_archives_are_not_delivered(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

@@ -50,8 +50,10 @@ def select_snapshot(directory, now):
             document = read_snapshot(path)
             start = preview.archive.utc(document["validFrom"])
             end = preview.archive.utc(document["validTo"])
-            if start <= now < end and preview.archive.utc(document["generatedAt"]) <= now:
-                candidates.append((preview.archive.utc(document["discovery"]["initialization"]), start, path))
+            generated = preview.archive.utc(document["generatedAt"])
+            initialization = preview.archive.utc(document["discovery"]["initialization"])
+            if start <= now < end and initialization <= generated <= now:
+                candidates.append((initialization, start, path))
         except (ValueError, OSError, EOFError, json.JSONDecodeError, gzip.BadGzipFile):
             continue
     if not candidates:
