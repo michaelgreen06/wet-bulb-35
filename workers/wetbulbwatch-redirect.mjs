@@ -16,14 +16,14 @@ export default {
     // service attached until parity is verified; never permanently redirect
     // its clients (including the independent forecast archiver) to a 404.
     // URL.pathname retains percent-encoding. A downstream decoder can turn
-    // nested encodings (or an encoded backslash) into an API path, so never
-    // issue a cacheable redirect for one of those aliases. Fail closed if the
-    // path cannot be decoded or exceeds our bounded decoding depth.
+    // nested encodings, traversal or an encoded backslash into an API path,
+    // so never issue a cacheable redirect for one of those aliases. Fail closed
+    // if the path cannot be decoded or exceeds our bounded decoding depth.
     let decodedPath = url.pathname;
     let blocked = false;
     for (let depth = 0; depth < 8; depth++) {
       const routePath = decodedPath.replaceAll("\\", "/");
-      if (routePath === "/api" || routePath.startsWith("/api/")) {
+      if (routePath === "/api" || routePath.startsWith("/api/") || routePath.split("/").some((part) => part === "." || part === "..")) {
         blocked = true;
         break;
       }
