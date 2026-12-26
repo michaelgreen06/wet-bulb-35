@@ -153,6 +153,10 @@ test("preview preparation refuses a copied static asset linking back to the old 
     fs.writeFileSync(path.join(source, "assets/app.js"), String.raw`const endpoint = "https:\/\/www.wetbulb35.com\/api\/weather";`);
     assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/app\.js/i);
     assert.ok(!fs.existsSync(target));
+    // JSON/JS Unicode escapes can also encode the slashes in an old-host URL.
+    fs.writeFileSync(path.join(source, "assets/app.js"), String.raw`const endpoint = "https:\u002f\u002fwww.wetbulb35.com\u002fapi\u002fweather";`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/app\.js/i);
+    assert.ok(!fs.existsSync(target));
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }

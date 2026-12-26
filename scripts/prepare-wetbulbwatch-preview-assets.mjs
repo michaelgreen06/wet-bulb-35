@@ -102,7 +102,8 @@ export function prepareWetBulbWatchAssets({
       } else if (entry.isFile() && file !== index && file !== robots && !(dir === members && memberNames.has(entry.name)) && textAsset.test(entry.name)) {
         const text = fs.readFileSync(file, "utf8");
         // JSON and bundled JS can encode URL slashes without changing the link.
-        if (oldHostLink.test(text.replaceAll("\\/", "/"))) {
+        const decodedSlashes = text.replace(/\\u002f/gi, "/").replaceAll("\\/", "/");
+        if (oldHostLink.test(decodedSlashes)) {
           throw new Error(`Old-host URL in copied asset: ${path.relative(source, file)}`);
         }
       }
