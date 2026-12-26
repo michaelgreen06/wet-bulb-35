@@ -35,7 +35,7 @@ export function prepareWetBulbWatchAssets({
   if (!names.length) throw new Error("Source assets missing sitemap members");
   const indexText = fs.readFileSync(index, "utf8");
   const robotsText = fs.readFileSync(robots, "utf8");
-  if (!indexText.includes(OLD) || !robotsText.includes(`Sitemap: ${OLD}/sitemap.xml`)) {
+  if (![OLD, OLD_APEX].some((origin) => indexText.includes(`${origin}/sitemaps/`)) || !robotsText.includes(`Sitemap: ${OLD}/sitemap.xml`)) {
     throw new Error("Source sitemap or robots missing expected old origin");
   }
   for (const line of robotsText.split(/\r?\n/)) {
@@ -48,8 +48,9 @@ export function prepareWetBulbWatchAssets({
   const indexedNames = new Set();
   for (const match of withoutXmlComments(indexText).matchAll(/<loc>([^<]+)<\/loc>/g)) {
     const url = match[1];
-    if (!url.startsWith(`${OLD}/sitemaps/`)) throw new Error(`Unexpected sitemap index URL: ${url}`);
-    const name = url.slice(`${OLD}/sitemaps/`.length);
+    const prefix = [`${OLD}/sitemaps/`, `${OLD_APEX}/sitemaps/`].find((origin) => url.startsWith(origin));
+    if (!prefix) throw new Error(`Unexpected sitemap index URL: ${url}`);
+    const name = url.slice(prefix.length);
     if (!memberNames.has(name)) throw new Error(`Missing sitemap member referenced by index: ${name}`);
     if (indexedNames.has(name)) throw new Error(`Duplicate sitemap index member: ${name}`);
     indexedNames.add(name);
