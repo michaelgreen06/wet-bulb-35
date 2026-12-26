@@ -40,6 +40,18 @@ test("new-origin preview renders representative canonical and social metadata wi
     assert.ok(html.includes(`<link rel="canonical" href="${origin}${pathname}">`), pathname);
     assert.ok(html.includes(`<meta property="og:url" content="${origin}${pathname}">`), pathname);
     assert.ok(html.includes(`<meta property="og:image" content="${origin}/images/wetbulb-default.jpg">`), pathname);
+    const jsonLd = html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/g) ?? [];
+    assert.equal(jsonLd.length, 1, `single breadcrumb JSON-LD on ${pathname}`);
+    const breadcrumbs = JSON.parse(jsonLd[0].slice('<script type="application/ld+json">'.length, -'</script>'.length));
+    assert.equal(breadcrumbs["@type"], "BreadcrumbList", pathname);
+    assert.ok(breadcrumbs.itemListElement.length > 0, pathname);
+    for (const item of breadcrumbs.itemListElement) {
+      assert.ok(item.item === origin || item.item.startsWith(`${origin}/`), `new-origin breadcrumb ${item.item} on ${pathname}`);
+      assert.ok(!item.item.includes("wetbulb35.com"), pathname);
+    }
+    if (pathname.includes("/andorra/encamp/vila/")) {
+      assert.equal(breadcrumbs.itemListElement.at(-1).item, `${origin}${pathname}`);
+    }
     assert.ok(!html.includes("www.wetbulb35.com"), pathname);
   }
   assert.equal(providerCalls, 0);
