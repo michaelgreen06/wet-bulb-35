@@ -48,7 +48,7 @@ async function fakeServer() {
 }
 async function request(origin, pathname) {
   const started = performance.now();
-  const response = await fetch(`${origin}${pathname}`, { signal: AbortSignal.timeout(2_000) });
+  const response = await fetch(`${origin}${pathname}`, { signal: AbortSignal.timeout(2_000), redirect: "manual" });
   // Intentionally never read or print response bodies.
   return { status: response.status, latency_ms: Number((performance.now() - started).toFixed(3)) };
 }
@@ -75,7 +75,13 @@ if (mode === "staging" && weatherRequests > 0 && option("allow-staging-weather",
 const suppliedOrigin = option("origin", "");
 if (mode !== "fake" && !suppliedOrigin) throw new Error(`${mode} requires --origin=https://...`);
 if (mode === "staging" && new URL(suppliedOrigin).hostname !== STAGING_HOST) throw new Error("staging origin must be the isolated staging Workers hostname");
-if (mode !== "staging" && /wetbulb35\.com$/i.test(new URL(suppliedOrigin || "http://127.0.0.1").hostname)) throw new Error("default/test modes refuse wetbulb35.com hosts");
+if (mode === "local") {
+  const target = new URL(suppliedOrigin);
+  if (target.protocol !== "http:" || !new Set(["localhost", "127.0.0.1", "[::1]"]).has(target.hostname) ||
+      target.username || target.password || target.pathname !== "/" || target.search || target.hash) {
+    throw new Error("local origin must be an HTTP loopback host without credentials, path or query");
+  }
+}
 
 const fake = mode === "fake" ? await fakeServer() : null;
 const origin = fake?.origin || suppliedOrigin;

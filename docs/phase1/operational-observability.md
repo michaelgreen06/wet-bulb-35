@@ -62,7 +62,7 @@ Recorded at `2026-09-09T06:43:52Z`. The existing encrypted `OPENWEATHER_API_KEY`
 
 `npm run load:staging-safe` runs `scripts/staging-load-harness.mjs --mode=fake`: a local fake server, 24 HTML requests at concurrency 4, and a warm plus four same-key weather requests. It never contacts a provider and prints only JSON latency percentiles/status counts—never bodies or secrets.
 
-`--mode=local` requires an explicit non-production origin and refuses `wetbulb35.com` hosts. `--mode=staging` requires both the exact isolated workers.dev hostname and `--allow-staging-weather=true`. `--weather-requests` counts measured weather requests; a nonzero value adds one warm request, so it is capped at 19 and total weather requests are capped at 20. `--weather-requests=0` is HTML-only mode and makes zero weather requests. Example (only after authorization):
+`--mode=local` requires an explicit HTTP loopback-only origin (`localhost`, `127.0.0.1`, or `[::1]`, without credentials, path or query); it cannot load-test the old or new public domain. `--mode=staging` requires both the exact isolated workers.dev hostname and `--allow-staging-weather=true`. Redirects are recorded as 3xx statuses without following them, so a configured target cannot redirect the harness to a public weather endpoint. `--weather-requests` counts measured weather requests; a nonzero value adds one warm request, so it is capped at 19 and total weather requests are capped at 20. `--weather-requests=0` is HTML-only mode and makes zero weather requests. Example (only after authorization):
 
 ```sh
 node scripts/staging-load-harness.mjs --mode=staging \
