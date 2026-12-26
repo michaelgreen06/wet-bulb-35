@@ -91,8 +91,8 @@ export function prepareWetBulbWatchAssets({
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const file = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        if (file !== members) checkCopiedAssets(file);
-      } else if (entry.isFile() && file !== index && file !== robots && textAsset.test(entry.name)) {
+        checkCopiedAssets(file);
+      } else if (entry.isFile() && file !== index && file !== robots && !(dir === members && memberNames.has(entry.name)) && textAsset.test(entry.name)) {
         const text = fs.readFileSync(file, "utf8");
         // JSON and bundled JS can encode URL slashes without changing the link.
         if (oldHostLink.test(text.replaceAll("\\/", "/"))) {
