@@ -15,16 +15,28 @@ export default {
     // The new-host API is not production-equivalent yet. Keep the old API
     // service attached until parity is verified; never permanently redirect
     // its clients (including the independent forecast archiver) to a 404.
-    // URL.pathname retains percent-encoded letters and slashes. Guard decoded
-    // API aliases too, so a downstream decoder cannot turn a cached 308 into
-    // a permanent redirect of an old-host API client.
-    let decodedPath;
-    try {
-      decodedPath = decodeURIComponent(url.pathname);
-    } catch {
-      decodedPath = url.pathname;
+    // URL.pathname retains percent-encoding. A downstream decoder can turn
+    // nested encodings (or an encoded backslash) into an API path, so never
+    // issue a cacheable redirect for one of those aliases. Fail closed if the
+    // path cannot be decoded or exceeds our bounded decoding depth.
+    let decodedPath = url.pathname;
+    let blocked = false;
+    for (let depth = 0; depth < 8; depth++) {
+      const routePath = decodedPath.replaceAll("\\", "/");
+      if (routePath === "/api" || routePath.startsWith("/api/")) {
+        blocked = true;
+        break;
+      }
+      if (!decodedPath.includes("%")) break;
+      try {
+        decodedPath = decodeURIComponent(decodedPath);
+      } catch {
+        blocked = true;
+        break;
+      }
     }
-    if (decodedPath === "/api" || decodedPath.startsWith("/api/")) {
+    const finalRoutePath = decodedPath.replaceAll("\\", "/");
+    if (blocked || decodedPath.includes("%") || finalRoutePath === "/api" || finalRoutePath.startsWith("/api/")) {
       return new Response(request.method === "HEAD" ? null : "Old-host API service required", {
         status: 503,
         headers: { "cache-control": "no-store", "strict-transport-security": HSTS },
