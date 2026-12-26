@@ -98,6 +98,24 @@ test("preview accepts an apex-only old robots sitemap directive", () => {
   }
 });
 
+test("preview refuses an existing dangling output symlink without replacing it", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-output-link-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>`);
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    fs.symlinkSync(path.join(temp, "missing"), target);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /output already exists/i);
+    assert.ok(fs.lstatSync(target).isSymbolicLink());
+    assert.equal(fs.readlinkSync(target), path.join(temp, "missing"));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview preparation fails closed for incomplete assets and does not create output", () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "wetbulbwatch-missing-"));
   try {

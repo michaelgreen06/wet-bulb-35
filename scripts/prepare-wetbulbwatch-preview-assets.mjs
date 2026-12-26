@@ -25,7 +25,14 @@ export function prepareWetBulbWatchAssets({
   if (output === source || output.startsWith(`${source}${path.sep}`) || source.startsWith(`${output}${path.sep}`)) {
     throw new Error("Preview output must be separate from the source assets");
   }
-  if (fs.existsSync(output)) throw new Error(`Preview output already exists: ${output}`);
+  // existsSync follows symlinks and misses a dangling output link. Refuse any
+  // existing directory entry before copying hundreds of megabytes of assets.
+  try {
+    fs.lstatSync(output);
+    throw new Error(`Preview output already exists: ${output}`);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
   // A copied symlink can bypass the text scan or point outside the build tree.
   function assertNoSymlinks(file) {
     const stat = fs.lstatSync(file);
