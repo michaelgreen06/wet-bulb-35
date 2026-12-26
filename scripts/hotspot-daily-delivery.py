@@ -184,6 +184,8 @@ def send_once(png, caption, destination, now, receipt_root, sender):
         raise ValueError("current time must be UTC")
     if not valid_chat_id(destination):
         raise ValueError("destination must be a numeric Telegram chat id")
+    if not valid_photo_caption(caption):
+        raise ValueError("Telegram photo caption exceeds limit or is empty")
     png = Path(png)
     if png.is_symlink() or not png.is_file():
         raise ValueError("preview PNG is unavailable")

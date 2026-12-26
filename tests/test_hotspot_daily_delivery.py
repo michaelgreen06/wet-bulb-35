@@ -143,6 +143,19 @@ class DeliveryTests(unittest.TestCase):
                                        lambda *args: self.fail("must not send"))
             self.assertFalse(receipt_root.exists())
 
+    def test_send_once_rejects_invalid_caption_before_claiming_day(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            png = root / "forecast.png"
+            png.write_bytes(b"png")
+            receipt_root = root / "receipts"
+            now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
+            for caption in ("", "🌡" * 600):
+                with self.subTest(caption_length=len(caption)), self.assertRaises(ValueError):
+                    delivery.send_once(png, caption, "987654321", now, receipt_root,
+                                       lambda *args: self.fail("must not send"))
+            self.assertFalse(receipt_root.exists())
+
     def test_existing_sent_receipt_requires_confirmed_positive_message_id(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
