@@ -234,6 +234,25 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(calls, [1])
             self.assertEqual(json.loads(next((root / "receipts").iterdir()).read_text())["status"], "unknown")
 
+    def test_changed_photo_during_send_cannot_be_confirmed_as_original(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            png = root / "forecast.png"
+            png.write_bytes(PNG_SAMPLE)
+            now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
+            receipt_root = root / "receipts"
+            calls = []
+            def changed(path, *_):
+                calls.append(1)
+                path.write_bytes(PNG_SAMPLE + b"changed")
+                return 12345
+            with self.assertRaisesRegex(RuntimeError, "changed during send"):
+                delivery.send_once(png, "caption", "987654321", now, receipt_root, changed)
+            with self.assertRaisesRegex(ValueError, "different preview"):
+                delivery.send_once(png, "caption", "987654321", now, receipt_root, changed)
+            self.assertEqual(calls, [1])
+            self.assertEqual(json.loads(next(receipt_root.iterdir()).read_text())["status"], "unknown")
+
     def test_telegram_transport_returns_only_confirmed_message_id(self):
         with tempfile.TemporaryDirectory() as folder:
             png = Path(folder) / "forecast.png"

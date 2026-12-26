@@ -234,6 +234,14 @@ def send_once(png, caption, destination, now, receipt_root, sender):
     message_id = sender(png, caption, destination)
     if isinstance(message_id, bool) or not isinstance(message_id, int) or message_id <= 0:
         raise ValueError("send outcome unknown: no confirmed Telegram message id")
+    # The sender reads the path after the receipt hash is captured. If another
+    # writer changes it during transport, do not confirm a different photo as
+    # the archived preview; keep the unknown receipt to prevent a duplicate.
+    try:
+        if hashlib.sha256(png.read_bytes()).hexdigest() != digest:
+            raise RuntimeError("preview changed during send; delivery outcome unknown")
+    except OSError:
+        raise RuntimeError("preview changed during send; delivery outcome unknown") from None
     receipt = {**expected, "status": "sent", "message_id": message_id}
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=root,
                                      prefix=".receipt-", delete=False) as stream:
