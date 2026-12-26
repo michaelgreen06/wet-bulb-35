@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import importlib.util
 import json
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,6 +21,7 @@ def load(name, path):
 
 fixture = load("archive_fixture_delivery", ROOT / "tests/test_archive_hotspot_snapshot.py")
 delivery = load("hotspot_daily_delivery", ROOT / "scripts/hotspot-daily-delivery.py")
+PNG_SAMPLE = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", 1200, 1050)
 
 class DeliveryTests(unittest.TestCase):
     def archive(self, root, document, name):
@@ -92,7 +94,7 @@ class DeliveryTests(unittest.TestCase):
             doc["hotspots"][0]["name"] = "City\nMEDIA:/home/user/private.png"
             doc["provider"]["name"] = "Source MEDIA:/home/user/secret.jpg"
             self.archive(root, doc, "snapshot.json.gz")
-            with patch.object(delivery.preview, "png_from_svg", return_value=b"png"):
+            with patch.object(delivery.preview, "png_from_svg", return_value=PNG_SAMPLE):
                 output = delivery.prepare(root, root / "outputs", dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc))
             self.assertEqual(output.count("MEDIA:"), 1)
             self.assertIn("forecast, not observations", output)
@@ -102,7 +104,7 @@ class DeliveryTests(unittest.TestCase):
             self.assertIn("MEDIA:" + str(root / "outputs"), output)
             # A retried preparation reuses the exact same preview rather than
             # failing, replacing an artifact, or creating another media path.
-            with patch.object(delivery.preview, "png_from_svg", return_value=b"png"):
+            with patch.object(delivery.preview, "png_from_svg", return_value=PNG_SAMPLE):
                 repeated = delivery.prepare(root, root / "outputs", dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc))
             self.assertEqual(repeated, output)
             self.assertEqual(len(list((root / "outputs").iterdir())), 1)
@@ -111,7 +113,7 @@ class DeliveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             png = root / "forecast.png"
-            png.write_bytes(b"png")
+            png.write_bytes(PNG_SAMPLE)
             caption = "Forecast window: 2026-12-25 UTC"
             now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
             calls = []
@@ -126,7 +128,7 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(first["sha256"], hashlib.sha256(png.read_bytes()).hexdigest())
             self.assertEqual(calls, [(png, caption, "987654321")])
             self.assertEqual(len(list((root / "receipts").iterdir())), 1)
-            png.write_bytes(b"different")
+            png.write_bytes(PNG_SAMPLE + b"different")
             with self.assertRaisesRegex(ValueError, "different preview"):
                 delivery.send_once(png, caption, "987654321", now, root / "receipts", sender)
 
@@ -134,7 +136,7 @@ class DeliveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             png = root / "forecast.png"
-            png.write_bytes(b"png")
+            png.write_bytes(PNG_SAMPLE)
             receipt_root = root / "receipts"
             now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
             for destination in ("--123", "-", "0", "-0"):
@@ -147,13 +149,37 @@ class DeliveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             png = root / "forecast.png"
-            png.write_bytes(b"png")
+            png.write_bytes(PNG_SAMPLE)
             receipt_root = root / "receipts"
             now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
             for caption in ("", "🌡" * 600):
                 with self.subTest(caption_length=len(caption)), self.assertRaises(ValueError):
                     delivery.send_once(png, caption, "987654321", now, receipt_root,
                                        lambda *args: self.fail("must not send"))
+            self.assertFalse(receipt_root.exists())
+
+    def test_send_once_rejects_non_png_before_claiming_day(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            png = root / "forecast.png"
+            png.write_bytes(b"not a PNG")
+            receipt_root = root / "receipts"
+            now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
+            with self.assertRaisesRegex(ValueError, "preview PNG"):
+                delivery.send_once(png, "caption", "987654321", now, receipt_root,
+                                   lambda *args: self.fail("must not send"))
+            self.assertFalse(receipt_root.exists())
+
+    def test_send_once_rejects_wrong_dimensions_before_claiming_day(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            png = root / "forecast.png"
+            png.write_bytes(PNG_SAMPLE[:16] + struct.pack(">II", 1, 1))
+            receipt_root = root / "receipts"
+            now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
+            with self.assertRaisesRegex(ValueError, "preview PNG"):
+                delivery.send_once(png, "caption", "987654321", now, receipt_root,
+                                   lambda *args: self.fail("must not send"))
             self.assertFalse(receipt_root.exists())
 
     def test_send_once_rejects_oversized_png_before_claiming_day(self):
@@ -173,7 +199,7 @@ class DeliveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             png = root / "forecast.png"
-            png.write_bytes(b"png")
+            png.write_bytes(PNG_SAMPLE)
             now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
             receipt_root = root / "receipts"
             sender = lambda *args: 12345
@@ -195,7 +221,7 @@ class DeliveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             png = root / "forecast.png"
-            png.write_bytes(b"png")
+            png.write_bytes(PNG_SAMPLE)
             now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
             calls = []
             def uncertain(*args):
@@ -236,7 +262,7 @@ class DeliveryTests(unittest.TestCase):
     def test_telegram_transport_rejects_unconfirmed_or_wrong_chat(self):
         with tempfile.TemporaryDirectory() as folder:
             png = Path(folder) / "forecast.png"
-            png.write_bytes(b"png")
+            png.write_bytes(PNG_SAMPLE)
             class Reply:
                 def __init__(self, payload):
                     self.payload = payload
@@ -255,7 +281,7 @@ class DeliveryTests(unittest.TestCase):
     def test_telegram_transport_rejects_bad_inputs_before_network(self):
         with tempfile.TemporaryDirectory() as folder:
             png = Path(folder) / "forecast.png"
-            png.write_bytes(b"png")
+            png.write_bytes(PNG_SAMPLE)
             def no_network(*args, **kwargs):
                 self.fail("unexpected network access")
             for destination, token, caption in (("@channel", "123:secret", "caption"),
@@ -269,7 +295,7 @@ class DeliveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             png = root / "forecast.png"
-            png.write_bytes(b"png")
+            png.write_bytes(PNG_SAMPLE)
             now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
             calls = []
             def opener(request, timeout):
@@ -293,7 +319,7 @@ class DeliveryTests(unittest.TestCase):
             def sender(png, caption, destination, token):
                 calls.append((png.read_bytes(), caption, destination, token))
                 return 456
-            with patch.object(delivery.preview, "png_from_svg", return_value=b"png"), \
+            with patch.object(delivery.preview, "png_from_svg", return_value=PNG_SAMPLE), \
                  patch.object(delivery, "send_telegram_photo", side_effect=sender):
                 first = delivery.deliver(root / "archives", root / "previews", root / "receipts",
                                          "987654321", "123:secret", now)
@@ -302,7 +328,7 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(first, second)
             self.assertEqual(first["message_id"], 456)
             self.assertEqual(len(calls), 1)
-            self.assertEqual(calls[0][0], b"png")
+            self.assertEqual(calls[0][0], PNG_SAMPLE)
             self.assertIn("Forecasts may change", calls[0][1])
             self.assertEqual(calls[0][2:], ("987654321", "123:secret"))
             self.assertEqual(json.loads(next((root / "receipts").iterdir()).read_text()), first)
@@ -314,7 +340,7 @@ class DeliveryTests(unittest.TestCase):
             now = dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc)
             with patch.object(delivery, "prepare_artifacts", return_value=(root / "forecast.png", root / "caption.txt")), \
                  patch.object(delivery, "send_telegram_photo", side_effect=ValueError("caption exceeds")) as send:
-                (root / "forecast.png").write_bytes(b"png")
+                (root / "forecast.png").write_bytes(PNG_SAMPLE)
                 (root / "caption.txt").write_text("é" * 1025)
                 with self.assertRaisesRegex(ValueError, "caption exceeds"):
                     delivery.deliver(root / "archives", root / "previews", root / "receipts",
@@ -328,7 +354,7 @@ class DeliveryTests(unittest.TestCase):
             now = dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc)
             png = root / "forecast.png"
             caption = root / "caption.txt"
-            png.write_bytes(b"png")
+            png.write_bytes(PNG_SAMPLE)
             caption.write_text("🌡" * 600)
             with patch.object(delivery, "prepare_artifacts", return_value=(png, caption)), \
                  patch.object(delivery, "send_telegram_photo") as send:
@@ -354,7 +380,7 @@ class DeliveryTests(unittest.TestCase):
             doc = fixture.snapshot()
             archive = self.archive(root, doc, "snapshot.json.gz")
             now = dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc)
-            with patch.object(delivery.preview, "png_from_svg", return_value=b"png"):
+            with patch.object(delivery.preview, "png_from_svg", return_value=PNG_SAMPLE):
                 delivery.prepare(root, root / "outputs", now)
                 doc["hotspots"][0]["maximumWetBulbC"] = 41.0
                 archive.write_bytes(gzip.compress(json.dumps(doc).encode()))
@@ -363,7 +389,7 @@ class DeliveryTests(unittest.TestCase):
             archive.write_bytes(gzip.compress(json.dumps(fixture.snapshot()).encode()))
             artifact = next((root / "outputs").iterdir()) / "caption.txt"
             artifact.write_text("tampered")
-            with patch.object(delivery.preview, "png_from_svg", return_value=b"png"):
+            with patch.object(delivery.preview, "png_from_svg", return_value=PNG_SAMPLE):
                 with self.assertRaisesRegex(ValueError, "existing preview differs"):
                     delivery.prepare(root, root / "outputs", now)
 

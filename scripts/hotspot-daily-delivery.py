@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import re
+import struct
 import tempfile
 import urllib.request
 import uuid
@@ -189,6 +190,11 @@ def send_once(png, caption, destination, now, receipt_root, sender):
     png = Path(png)
     if png.is_symlink() or not png.is_file() or not 0 < png.stat().st_size <= 10 * 1024 * 1024:
         raise ValueError("preview PNG is unavailable or too large")
+    with png.open("rb") as stream:
+        header = stream.read(24)
+    if (header[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" or
+            len(header) != 24 or struct.unpack(">II", header[16:24]) != (1200, 1050)):
+        raise ValueError("preview PNG has an invalid header or dimensions")
     digest = hashlib.sha256(png.read_bytes()).hexdigest()
     root = Path(receipt_root)
     if root.is_symlink():
