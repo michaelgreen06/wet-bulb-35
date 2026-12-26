@@ -100,9 +100,16 @@ def valid_photo_caption(caption):
     return isinstance(caption, str) and bool(caption) and len(caption.encode("utf-16-le")) // 2 <= 1024
 
 
+def valid_chat_id(destination):
+    """Accept only a nonzero decimal Telegram chat id, with at most one sign."""
+    return (isinstance(destination, str) and
+            re.fullmatch(r"-?[0-9]+", destination) is not None and
+            int(destination) != 0)
+
+
 def deliver(archive_dir, output_root, receipt_root, destination, token, now):
     """Send the current archived preview once per UTC day, with no weather fetches."""
-    if not isinstance(destination, str) or not re.fullmatch(r"-?[0-9]+", destination):
+    if not valid_chat_id(destination):
         raise ValueError("destination must be a numeric Telegram chat id")
     if not isinstance(token, str) or not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
         raise ValueError("invalid Telegram bot token")
@@ -122,7 +129,7 @@ def send_telegram_photo(png, caption, destination, token, opener=urllib.request.
     Call only inside send_once's exclusive claim. An HTTP error/timeout can
     have an unknown outcome and must never trigger an automatic retry.
     """
-    if not isinstance(destination, str) or not re.fullmatch(r"-?[0-9]+", destination):
+    if not valid_chat_id(destination):
         raise ValueError("destination must be a numeric Telegram chat id")
     if not isinstance(token, str) or not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
         raise ValueError("invalid Telegram bot token")
@@ -175,7 +182,7 @@ def send_once(png, caption, destination, now, receipt_root, sender):
     """
     if now.tzinfo is None or now.utcoffset() != dt.timedelta(0):
         raise ValueError("current time must be UTC")
-    if not isinstance(destination, str) or not destination.lstrip("-").isdigit():
+    if not valid_chat_id(destination):
         raise ValueError("destination must be a numeric Telegram chat id")
     png = Path(png)
     if png.is_symlink() or not png.is_file():

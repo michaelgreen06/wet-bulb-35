@@ -130,6 +130,19 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "different preview"):
                 delivery.send_once(png, caption, "987654321", now, root / "receipts", sender)
 
+    def test_send_once_rejects_malformed_chat_id_before_claiming_day(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            png = root / "forecast.png"
+            png.write_bytes(b"png")
+            receipt_root = root / "receipts"
+            now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
+            for destination in ("--123", "-", "0", "-0"):
+                with self.subTest(destination=destination), self.assertRaises(ValueError):
+                    delivery.send_once(png, "caption", destination, now, receipt_root,
+                                       lambda *args: self.fail("must not send"))
+            self.assertFalse(receipt_root.exists())
+
     def test_existing_sent_receipt_requires_confirmed_positive_message_id(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
