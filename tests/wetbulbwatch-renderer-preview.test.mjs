@@ -89,6 +89,16 @@ test("new-host security-header parity is characterized without inheriting privat
   assert.match(checklist, /Cloudflare zone-level.*new zone/s);
 });
 
+test("hotspot health monitor remains pinned to the old public API until a separately approved migration", () => {
+  const workflow = fs.readFileSync(path.join(root, ".github/workflows/hotspot-snapshot-monitor.yml"), "utf8");
+  const monitor = fs.readFileSync(path.join(root, "scripts/check-hotspot-public-status.mjs"), "utf8");
+  const checklist = fs.readFileSync(path.join(root, "docs/wetbulbwatch-migration-checklist.md"), "utf8");
+  assert.match(workflow, /node scripts\/check-hotspot-public-status\.mjs \\\s*\.hotspots\/monitor-inhabited\.json \.hotspots\/monitor-global-grid\.json/);
+  assert.match(monitor, /origin = "https:\/\/www\.wetbulb35\.com"/);
+  assert.match(checklist, /hotspot-snapshot-monitor\.yml.*old-host public API/s);
+  assert.match(checklist, /new-host.*private.*aliases.*no automatic/i);
+});
+
 test("prepared new-origin assets serve robots and sitemap members without old-host links", async () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-render-"));
   try {
