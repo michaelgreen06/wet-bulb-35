@@ -213,6 +213,8 @@ def send_once(png, caption, destination, now, receipt_root, sender):
             raise ValueError("different preview or destination already claimed this day")
         if receipt.get("status") != "sent":
             raise RuntimeError("unknown delivery outcome; do not retry automatically")
+        if type(receipt.get("message_id")) is not int or receipt["message_id"] <= 0:
+            raise RuntimeError("unknown delivery state: missing confirmed message id")
         return receipt
     message_id = sender(png, caption, destination)
     if isinstance(message_id, bool) or not isinstance(message_id, int) or message_id <= 0:

@@ -130,6 +130,28 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "different preview"):
                 delivery.send_once(png, caption, "987654321", now, root / "receipts", sender)
 
+    def test_existing_sent_receipt_requires_confirmed_positive_message_id(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            png = root / "forecast.png"
+            png.write_bytes(b"png")
+            now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
+            receipt_root = root / "receipts"
+            sender = lambda *args: 12345
+            confirmed = delivery.send_once(png, "caption", "987654321", now, receipt_root, sender)
+            receipt_path = next(receipt_root.iterdir())
+            for value in (0, True, "12345", None):
+                with self.subTest(message_id=value):
+                    receipt_path.write_text(json.dumps({**confirmed, "message_id": value}))
+                    with self.assertRaisesRegex(RuntimeError, "unknown delivery state"):
+                        delivery.send_once(png, "caption", "987654321", now, receipt_root,
+                                           lambda *args: self.fail("must not resend"))
+            receipt_path.write_text(json.dumps({key: value for key, value in confirmed.items()
+                                                if key != "message_id"}))
+            with self.assertRaisesRegex(RuntimeError, "unknown delivery state"):
+                delivery.send_once(png, "caption", "987654321", now, receipt_root,
+                                   lambda *args: self.fail("must not resend"))
+
     def test_uncertain_send_is_fenced_not_retried(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
