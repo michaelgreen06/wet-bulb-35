@@ -146,6 +146,27 @@ test("preview preparation rejects member names merely mentioned outside index lo
   }
 });
 
+test("preview preparation does not treat commented locs as sitemap coverage", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-commented-loc-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<sitemapindex><loc>${OLD}/sitemaps/present.xml</loc><!-- <loc>${OLD}/sitemaps/hidden.xml</loc> --></sitemapindex>`);
+    fs.writeFileSync(path.join(source, "sitemaps/present.xml"), `<urlset><loc>${OLD}/</loc></urlset>`);
+    fs.writeFileSync(path.join(source, "sitemaps/hidden.xml"), `<urlset><loc>${OLD}/hidden/</loc></urlset>`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /sitemap index missing hidden\.xml/i);
+    assert.ok(!fs.existsSync(target));
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<sitemapindex><loc>${OLD}/sitemaps/present.xml</loc><loc>${OLD}/sitemaps/hidden.xml</loc></sitemapindex>`);
+    fs.writeFileSync(path.join(source, "sitemaps/hidden.xml"), `<urlset><!-- <loc>${OLD}/hidden/</loc> --></urlset>`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /sitemap member missing page URLs/i);
+    assert.ok(!fs.existsSync(target));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview preparation rejects foreign sitemap index origins before creating output", () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-foreign-index-"));
   try {

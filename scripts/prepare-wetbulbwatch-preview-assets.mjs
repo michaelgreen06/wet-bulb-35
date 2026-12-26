@@ -9,6 +9,12 @@ const OLD = "https://www.wetbulb35.com";
 const OLD_APEX = "https://wetbulb35.com";
 const NEW = "https://www.wetbulbwatch.com";
 
+function withoutXmlComments(text) {
+  const content = text.replace(/<!--[\s\S]*?-->/g, "");
+  if (content.includes("<!--")) throw new Error("Unclosed sitemap XML comment");
+  return content;
+}
+
 export function prepareWetBulbWatchAssets({
   sourceDir = path.join(root, "worker-assets"),
   outputDir = path.join(root, "worker-assets-wetbulbwatch"),
@@ -40,7 +46,7 @@ export function prepareWetBulbWatchAssets({
   }
   const memberNames = new Set(names);
   const indexedNames = new Set();
-  for (const match of indexText.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+  for (const match of withoutXmlComments(indexText).matchAll(/<loc>([^<]+)<\/loc>/g)) {
     const url = match[1];
     if (!url.startsWith(`${OLD}/sitemaps/`)) throw new Error(`Unexpected sitemap index URL: ${url}`);
     const name = url.slice(`${OLD}/sitemaps/`.length);
@@ -51,7 +57,7 @@ export function prepareWetBulbWatchAssets({
   for (const name of names) {
     if (!indexedNames.has(name)) throw new Error(`Sitemap index missing ${name}`);
     const memberText = fs.readFileSync(path.join(members, name), "utf8");
-    const locations = [...memberText.matchAll(/<loc>([^<]*)<\/loc>/g)].map((match) => match[1]);
+    const locations = [...withoutXmlComments(memberText).matchAll(/<loc>([^<]*)<\/loc>/g)].map((match) => match[1]);
     if (!locations.length) throw new Error(`Sitemap member missing page URLs: ${name}`);
     for (const location of locations) {
       if (!location.startsWith(`${OLD}/`) && !location.startsWith(`${OLD_APEX}/`)) {
