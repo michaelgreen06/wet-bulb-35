@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { robotsAllowPublicPages } from "./release-indexing-checks.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OLD = "https://www.wetbulb35.com";
@@ -57,6 +58,9 @@ export function prepareWetBulbWatchAssets({
     hasOldRobotsSitemap = true;
   }
   if (!hasOldRobotsSitemap) throw new Error("Source robots missing expected old sitemap directive");
+  if (!robotsAllowPublicPages(robotsText, ["/", "/wetbulb-temperature/", "/wetbulb-temperature/united-states/texas/houston/", "/sitemap.xml", `/sitemaps/${names[0]}`])) {
+    throw new Error("Source robots blocks public pages or sitemaps");
+  }
   const memberNames = new Set(names);
   const indexedNames = new Set();
   for (const match of withoutXmlComments(indexText).matchAll(/<loc>([^<]+)<\/loc>/g)) {

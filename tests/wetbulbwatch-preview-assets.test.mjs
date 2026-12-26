@@ -87,6 +87,12 @@ test("preview accepts an apex-only old robots sitemap directive", () => {
     fs.writeFileSync(path.join(source, "robots.txt"), `User-agent: *\n# Sitemap: ${OLD}/sitemap.xml\n`);
     assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /robots missing expected old sitemap directive/i);
     assert.ok(!fs.existsSync(target));
+    fs.writeFileSync(path.join(source, "robots.txt"), `User-agent: *\nDisallow: /\nSitemap: ${OLD}/sitemap.xml\n`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /robots blocks public pages/i);
+    assert.ok(!fs.existsSync(target));
+    fs.writeFileSync(path.join(source, "robots.txt"), `User-agent: *\nAllow: /\nSitemap: ${OLD}/sitemap.xml\nUser-agent: Googlebot\nDisallow: /wetbulb-temperature/\n`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /robots blocks public pages/i);
+    assert.ok(!fs.existsSync(target));
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
