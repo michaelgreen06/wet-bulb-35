@@ -99,6 +99,16 @@ test("hotspot health monitor remains pinned to the old public API until a separa
   assert.match(checklist, /new-host.*private.*aliases.*no automatic/i);
 });
 
+test("legacy staging parity gate is not mistaken for a new-host migration gate", () => {
+  const gate = fs.readFileSync(path.join(root, "scripts/staging-parity-gate.mjs"), "utf8");
+  const checklist = fs.readFileSync(path.join(root, "docs/wetbulbwatch-migration-checklist.md"), "utf8");
+  assert.match(gate, /DEFAULT_PRODUCTION = "https:\/\/www\.wetbulb35\.com"/);
+  assert.match(gate, /assert\.match\(robotText, .*wetbulb35/);
+  assert.match(gate, /sitemapMembers = .*wetbulb35/);
+  assert.match(checklist, /staging-parity-gate\.mjs.*--production.*old-host.*new-host/s);
+  assert.match(checklist, /new-host.*robots.*sitemap.*provider.*budget/s);
+});
+
 test("prepared new-origin assets serve robots and sitemap members without old-host links", async () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-render-"));
   try {
