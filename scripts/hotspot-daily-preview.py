@@ -30,7 +30,7 @@ def render(document):
     # Processed provenance is validated but has no field-length limits. Keep
     # the PNG readable and the Telegram caption under its UTF-16 photo limit.
     def short_label(value, limit):
-        clean = re.sub(r"[\x00-\x1f\x7f]", " ", value)
+        clean = re.sub(r"[\x00-\x1f\x7f\ud800-\udfff\ufffe\uffff]", " ", value)
         return clean if len(clean) <= limit else clean[:limit - 1] + "…"
 
     provider = short_label(document["provider"]["name"], 48)
@@ -41,9 +41,12 @@ def render(document):
     rows = document["hotspots"][:10]
 
     def text(x, y, value, size=28, fill="#e9f5ff", weight="normal"):
+        # HTML escaping does not remove XML 1.0 forbidden control characters.
+        # A valid processed location may contain one and break PNG conversion.
+        safe = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", " ", str(value))
         return (f'<text x="{x}" y="{y}" font-size="{size}" fill="{fill}" '
                 f'font-family="DejaVu Sans, sans-serif" font-weight="{weight}">'
-                f'{html.escape(str(value), quote=True)}</text>')
+                f'{html.escape(safe, quote=True)}</text>')
 
     lines = ['<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1050" viewBox="0 0 1200 1050" role="img" aria-label="WetBulbWatch top 10 global wet bulb forecast">',
              '<rect width="1200" height="1050" fill="#0b1930"/>',

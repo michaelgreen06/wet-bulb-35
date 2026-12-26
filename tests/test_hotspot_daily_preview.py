@@ -4,6 +4,7 @@ import shutil
 import struct
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
 
@@ -80,6 +81,24 @@ class PreviewTests(unittest.TestCase):
         self.assertIn("&lt;script&gt;", svg)
         self.assertIn("A&amp;B", svg)
 
+
+    def test_valid_source_controls_cannot_invalidate_svg(self):
+        document = fixture.snapshot()
+        document["hotspots"][0]["name"] = "City\x01 One"
+        document["hotspots"][1]["country"] = "Country\x0b Two"
+        document["provider"]["name"] = "Open\x02-Meteo\ud800"
+        svg, caption = preview.render(document)
+        ET.fromstring(svg)
+        self.assertNotIn("\x01", svg)
+        self.assertNotIn("\x0b", svg)
+        self.assertNotIn("\x02", svg)
+        self.assertNotIn("\ud800", svg + caption)
+        (svg + caption).encode("utf-8")
+        self.assertIn("City  One", svg)
+        self.assertIn("Open -Meteo", svg)
+        self.assertIn("City  One", caption)
+        if shutil.which("rsvg-convert"):
+            self.assertEqual(preview.png_from_svg(svg)[:8], b"\x89PNG\r\n\x1a\n")
 
     @unittest.skipUnless(shutil.which("rsvg-convert"), "rsvg-convert is required")
     def test_png_and_caption_are_published_together_without_overwriting(self):
