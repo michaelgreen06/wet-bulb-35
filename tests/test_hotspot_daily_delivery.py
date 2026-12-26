@@ -45,6 +45,22 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "no current"):
                 delivery.select_snapshot(root, dt.datetime(2026, 12, 25, 11, tzinfo=dt.timezone.utc))
 
+    def test_future_generated_snapshot_cannot_replace_a_published_current_forecast(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            now = dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc)
+            published = fixture.snapshot()
+            old_path = self.archive(root, published, "published.json.gz")
+            future = fixture.snapshot()
+            future["generatedAt"] = "2026-12-23T12:00:00Z"
+            future["discovery"]["initialization"] = "2026-12-23T06:00:00Z"
+            future_path = self.archive(root, future, "future.json.gz")
+            self.assertEqual(delivery.select_snapshot(root, now), old_path)
+            old_path.unlink()
+            with self.assertRaisesRegex(ValueError, "no current"):
+                delivery.select_snapshot(root, now)
+            self.assertTrue(future_path.exists())
+
     def test_invalid_and_symlink_archives_are_not_delivered(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
