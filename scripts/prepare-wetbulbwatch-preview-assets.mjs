@@ -44,8 +44,13 @@ export function prepareWetBulbWatchAssets({
   }
   for (const name of names) {
     if (!indexedNames.has(name)) throw new Error(`Sitemap index missing ${name}`);
-    if (!fs.readFileSync(path.join(members, name), "utf8").includes(OLD)) {
-      throw new Error(`Sitemap member missing expected old origin: ${name}`);
+    const memberText = fs.readFileSync(path.join(members, name), "utf8");
+    const locations = [...memberText.matchAll(/<loc>([^<]*)<\/loc>/g)].map((match) => match[1]);
+    if (!locations.length) throw new Error(`Sitemap member missing page URLs: ${name}`);
+    for (const location of locations) {
+      if (!location.startsWith(`${OLD}/`) && !location.startsWith(`${OLD_APEX}/`)) {
+        throw new Error(`Unexpected sitemap member URL in ${name}: ${location}`);
+      }
     }
   }
   // Copied app assets are not rewritten: an absolute old-host URL here would

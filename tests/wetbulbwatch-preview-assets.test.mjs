@@ -162,6 +162,25 @@ test("preview preparation rejects foreign sitemap index origins before creating 
   }
 });
 
+test("preview preparation rejects foreign page locs inside sitemap members", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-foreign-page-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<sitemapindex><sitemap><loc>${OLD}/sitemaps/present.xml</loc></sitemap></sitemapindex>`);
+    fs.writeFileSync(path.join(source, "sitemaps/present.xml"), `<urlset><url><loc>${OLD}/</loc></url><url><loc>https://other.example/foreign/</loc></url></urlset>`);
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /unexpected sitemap member URL/i);
+    assert.ok(!fs.existsSync(target));
+    fs.writeFileSync(path.join(source, "sitemaps/present.xml"), `<urlset><!-- ${OLD}/mentioned-only/ --></urlset>`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /sitemap member missing page URLs/i);
+    assert.ok(!fs.existsSync(target));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("unbound preview config reads isolated assets, never production worker-assets", () => {
   const config = fs.readFileSync(new URL("../wrangler.wetbulbwatch-preview.toml", import.meta.url), "utf8");
   assert.match(config, /^directory = "worker-assets-wetbulbwatch"$/m);
