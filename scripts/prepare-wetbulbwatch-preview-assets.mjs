@@ -25,6 +25,15 @@ export function prepareWetBulbWatchAssets({
     throw new Error("Preview output must be separate from the source assets");
   }
   if (fs.existsSync(output)) throw new Error(`Preview output already exists: ${output}`);
+  // A copied symlink can bypass the text scan or point outside the build tree.
+  function assertNoSymlinks(file) {
+    const stat = fs.lstatSync(file);
+    if (stat.isSymbolicLink()) throw new Error(`Symlink in source assets: ${path.relative(source, file) || "."}`);
+    if (stat.isDirectory()) {
+      for (const entry of fs.readdirSync(file)) assertNoSymlinks(path.join(file, entry));
+    }
+  }
+  assertNoSymlinks(source);
   const index = path.join(source, "sitemap.xml");
   const robots = path.join(source, "robots.txt");
   const members = path.join(source, "sitemaps");

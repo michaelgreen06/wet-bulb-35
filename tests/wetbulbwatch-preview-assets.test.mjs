@@ -134,6 +134,29 @@ test("preview preparation refuses a copied static asset linking back to the old 
   }
 });
 
+test("preview preparation refuses symlinked copied assets before creating output", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-symlink-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.mkdirSync(path.join(source, "assets"));
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>`);
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    fs.writeFileSync(path.join(temp, "outside.js"), `const endpoint = "${OLD}/api/weather";`);
+    fs.symlinkSync(path.join(temp, "outside.js"), path.join(source, "assets/app.js"));
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /symlink.*assets\/app\.js/i);
+    assert.ok(!fs.existsSync(target));
+    fs.rmSync(path.join(source, "assets/app.js"));
+    fs.symlinkSync(path.join(temp, "outside.js"), path.join(source, "sitemaps/foreign.xml"));
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /symlink.*sitemaps\/foreign\.xml/i);
+    assert.ok(!fs.existsSync(target));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview preparation refuses sitemap index references to missing members", () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-index-"));
   try {
