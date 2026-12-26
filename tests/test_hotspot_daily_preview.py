@@ -54,6 +54,29 @@ class PreviewTests(unittest.TestCase):
         self.assertIn("Source: ECMWF IFS via Open-Meteo", caption)
         self.assertLessEqual(len(caption.encode("utf-16-le")) // 2, 1024)
 
+    def test_long_city_keeps_country_visible_in_graphic(self):
+        document = fixture.snapshot()
+        document["hotspots"][0]["name"] = "Very long city name " + "x" * 200
+        document["hotspots"][0]["country"] = "Testland"
+        svg, caption = preview.render(document)
+        self.assertIn("Very long city", svg)
+        self.assertIn("…, Testland", svg)
+        self.assertIn("Testland", caption)
+        ET.fromstring(svg)
+        if shutil.which("rsvg-convert"):
+            self.assertEqual(preview.png_from_svg(svg)[:8], b"\x89PNG\r\n\x1a\n")
+
+    def test_long_country_keeps_city_visible_in_graphic(self):
+        document = fixture.snapshot()
+        document["hotspots"][0]["country"] = "VeryLongCountry" * 20
+        svg, _ = preview.render(document)
+        label = ET.fromstring(svg).find("{http://www.w3.org/2000/svg}text[@x='160']")
+        if label is None or label.text is None:
+            self.fail("first location label is missing")
+        self.assertTrue(label.text.startswith("City 0, VeryLong"))
+        self.assertTrue(label.text.endswith("…"))
+        self.assertLessEqual(len(label.text), 45)
+
     def test_long_valid_provenance_keeps_caption_deliverable(self):
         document = fixture.snapshot()
         document["discovery"]["source"] = "ECMWF IFS " + "🌡" * 1200

@@ -56,10 +56,18 @@ def render(document):
              text(82, 198, window, 24)]
     for row in rows:
         y = 248 + (row["rank"] - 1) * 66
-        # Bound the visible label to the available graphic width; the caption
-        # remains a summary rather than a lossless copy of place names.
-        place = f'{row["name"]}, {row["country"]}'
-        label = place if len(place) <= 45 else place[:42] + "…"
+        # Reserve room for the country even when the city name is long, so
+        # the graphic does not lose the location context. The caption remains
+        # a summary rather than a lossless copy of place names.
+        country = row["country"]
+        if len(country) > 20:
+            country = country[:19] + "…"
+        suffix = ", " + country
+        name = row["name"]
+        room = 45 - len(suffix)
+        if len(name) > room:
+            name = name[:room - 1] + "…"
+        label = name + suffix
         lines.extend([f'<rect x="72" y="{y-36}" width="1056" height="54" rx="12" fill="#1b3555"/>',
                       text(96, y, f'{row["rank"]:02d}', 28, "#7cdbf4", "bold"),
                       text(160, y, label, 25),
