@@ -187,8 +187,8 @@ def send_once(png, caption, destination, now, receipt_root, sender):
     if not valid_photo_caption(caption):
         raise ValueError("Telegram photo caption exceeds limit or is empty")
     png = Path(png)
-    if png.is_symlink() or not png.is_file():
-        raise ValueError("preview PNG is unavailable")
+    if png.is_symlink() or not png.is_file() or not 0 < png.stat().st_size <= 10 * 1024 * 1024:
+        raise ValueError("preview PNG is unavailable or too large")
     digest = hashlib.sha256(png.read_bytes()).hexdigest()
     root = Path(receipt_root)
     if root.is_symlink():

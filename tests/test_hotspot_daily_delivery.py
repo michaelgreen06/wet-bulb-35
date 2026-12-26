@@ -156,6 +156,19 @@ class DeliveryTests(unittest.TestCase):
                                        lambda *args: self.fail("must not send"))
             self.assertFalse(receipt_root.exists())
 
+    def test_send_once_rejects_oversized_png_before_claiming_day(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            png = root / "forecast.png"
+            with png.open("wb") as stream:
+                stream.truncate(10 * 1024 * 1024 + 1)
+            receipt_root = root / "receipts"
+            now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
+            with self.assertRaisesRegex(ValueError, "preview PNG"):
+                delivery.send_once(png, "caption", "987654321", now, receipt_root,
+                                   lambda *args: self.fail("must not send"))
+            self.assertFalse(receipt_root.exists())
+
     def test_existing_sent_receipt_requires_confirmed_positive_message_id(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
