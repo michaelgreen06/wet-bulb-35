@@ -194,6 +194,54 @@ test("preview refuses an old-host link introduced in a copied asset after source
   }
 });
 
+test("preview refuses a sitemap member changed after validation but before copying", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-sitemap-race-"));
+  const copy = fs.cpSync;
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>`);
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    fs.cpSync = (from, to, options) => {
+      fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), "<loc>https://foreign.example/city/</loc>");
+      return copy(from, to, options);
+    };
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /changed during copy.*sitemaps\/cities\.xml/i);
+    assert.ok(!fs.existsSync(target));
+    assert.ok(!fs.existsSync(`${target}.lock`));
+  } finally {
+    fs.cpSync = copy;
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("preview refuses a symlink introduced after the source symlink check", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-symlink-race-"));
+  const copy = fs.cpSync;
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.mkdirSync(path.join(source, "assets"));
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>`);
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    fs.writeFileSync(path.join(temp, "outside.js"), "external asset");
+    fs.cpSync = (from, to, options) => {
+      fs.symlinkSync(path.join(temp, "outside.js"), path.join(source, "assets/app.js"));
+      return copy(from, to, options);
+    };
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /symlink.*assets\/app\.js/i);
+    assert.ok(!fs.existsSync(target));
+    assert.ok(!fs.existsSync(`${target}.lock`));
+  } finally {
+    fs.cpSync = copy;
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview preparation fails closed for incomplete assets and does not create output", () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "wetbulbwatch-missing-"));
   try {

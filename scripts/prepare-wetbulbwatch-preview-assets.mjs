@@ -34,11 +34,11 @@ export function prepareWetBulbWatchAssets({
     if (error.code !== "ENOENT") throw error;
   }
   // A copied symlink can bypass the text scan or point outside the build tree.
-  function assertNoSymlinks(file) {
+  function assertNoSymlinks(file, base = source) {
     const stat = fs.lstatSync(file);
-    if (stat.isSymbolicLink()) throw new Error(`Symlink in source assets: ${path.relative(source, file) || "."}`);
+    if (stat.isSymbolicLink()) throw new Error(`Symlink in copied assets: ${path.relative(base, file) || "."}`);
     if (stat.isDirectory()) {
-      for (const entry of fs.readdirSync(file)) assertNoSymlinks(path.join(file, entry));
+      for (const entry of fs.readdirSync(file)) assertNoSymlinks(path.join(file, entry), base);
     }
   }
   assertNoSymlinks(source);
@@ -69,6 +69,7 @@ export function prepareWetBulbWatchAssets({
     throw new Error("Source robots blocks public pages or sitemaps");
   }
   const memberNames = new Set(names);
+  const validatedSitemaps = new Map([["sitemap.xml", indexText], ["robots.txt", robotsText]]);
   const indexedNames = new Set();
   for (const match of withoutXmlComments(indexText).matchAll(/<loc>([^<]+)<\/loc>/g)) {
     const url = match[1];
@@ -82,6 +83,7 @@ export function prepareWetBulbWatchAssets({
   for (const name of names) {
     if (!indexedNames.has(name)) throw new Error(`Sitemap index missing ${name}`);
     const memberText = fs.readFileSync(path.join(members, name), "utf8");
+    validatedSitemaps.set(`sitemaps/${name}`, memberText);
     const locations = [...withoutXmlComments(memberText).matchAll(/<loc>([^<]*)<\/loc>/g)].map((match) => match[1]);
     if (!locations.length) throw new Error(`Sitemap member missing page URLs: ${name}`);
     for (const location of locations) {
@@ -142,12 +144,16 @@ export function prepareWetBulbWatchAssets({
   try {
     staging = fs.mkdtempSync(path.join(path.dirname(output), ".wetbulbwatch-preview-"));
     fs.cpSync(source, staging, { recursive: true });
+    assertNoSymlinks(staging, staging);
     // Check the actual copied bytes, not source bytes that may change during
     // copying. A late old-host link must not appear in the published preview.
     checkCopiedAssets(staging, staging);
-    for (const file of ["sitemap.xml", "robots.txt", ...names.map((name) => `sitemaps/${name}`)]) {
+    for (const [file, validated] of validatedSitemaps) {
       const target = path.join(staging, file);
-      fs.writeFileSync(target, fs.readFileSync(target, "utf8").replaceAll(OLD, NEW).replaceAll(OLD_APEX, NEW));
+      if (fs.readFileSync(target, "utf8") !== validated) {
+        throw new Error(`Validated sitemap or robots changed during copy: ${file}`);
+      }
+      fs.writeFileSync(target, validated.replaceAll(OLD, NEW).replaceAll(OLD_APEX, NEW));
     }
     // A long asset copy leaves time for a non-cooperating process to create the
     // target. This guard catches that arrival, but cannot make rename no-replace
