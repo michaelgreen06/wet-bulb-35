@@ -68,11 +68,16 @@ def prepare_artifacts(archive_dir, output_root, now):
     document = read_snapshot(snapshot)
     window = preview.archive.utc(document["validFrom"])
     initialization = preview.archive.utc(document["discovery"]["initialization"])
+    generated = preview.archive.utc(document["generatedAt"])
     output_root = Path(output_root)
     if output_root.is_symlink():
         raise ValueError("output root must not be a symlink")
     output_root.mkdir(parents=True, exist_ok=True)
-    target = output_root / (window.strftime("%Y%m%dT%H%M%SZ") + "-" + initialization.strftime("%Y%m%dT%H%M%SZ"))
+    # Multiple publications can share a window and model initialization.
+    # Keep each generation immutable; the daily receipt still prevents resends.
+    target = output_root / (window.strftime("%Y%m%dT%H%M%SZ") + "-" +
+                            initialization.strftime("%Y%m%dT%H%M%SZ") + "-" +
+                            generated.strftime("%Y%m%dT%H%M%SZ"))
     if target.exists() or target.is_symlink():
         png, caption = target / "forecast.png", target / "caption.txt"
         if (target.is_symlink() or not target.is_dir() or png.is_symlink() or

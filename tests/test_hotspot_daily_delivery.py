@@ -137,6 +137,25 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(repeated, output)
             self.assertEqual(len(list((root / "outputs").iterdir())), 1)
 
+    def test_same_window_and_model_run_can_prepare_later_generation_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            earlier = fixture.snapshot()
+            earlier["generatedAt"] = "2026-12-23T07:00:00Z"
+            self.archive(root, earlier, "earlier.json.gz")
+            now = dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc)
+            with patch.object(delivery.preview, "png_from_svg", return_value=PNG_SAMPLE):
+                first_png, _ = delivery.prepare_artifacts(root, root / "outputs", now)
+                later = fixture.snapshot()
+                later["generatedAt"] = "2026-12-23T08:00:00Z"
+                later["hotspots"][0]["name"] = "New leader"
+                self.archive(root, later, "later.json.gz")
+                second_png, _ = delivery.prepare_artifacts(root, root / "outputs", now)
+            self.assertNotEqual(first_png, second_png)
+            self.assertTrue(first_png.exists())
+            self.assertIn("New leader", (second_png.parent / "caption.txt").read_text())
+            self.assertEqual(len(list((root / "outputs").iterdir())), 2)
+
     def test_send_once_records_success_and_does_not_resend_on_retry(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
