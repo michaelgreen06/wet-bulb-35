@@ -598,6 +598,26 @@ test("preview refuses DTD declarations that could masquerade as sitemap coverage
   }
 });
 
+test("preview refuses processing instructions that can masquerade as sitemap coverage", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-pi-loc-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<urlset><loc>${OLD}/city/</loc></urlset>`);
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<sitemapindex><?audit <loc>${OLD}/sitemaps/cities.xml</loc> ?></sitemapindex>`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /processing instruction.*sitemap/i);
+    assert.ok(!fs.existsSync(target));
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<sitemapindex><loc>${OLD}/sitemaps/cities.xml</loc></sitemapindex>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<urlset><?audit <loc>${OLD}/city/</loc> ?></urlset>`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /processing instruction.*sitemap/i);
+    assert.ok(!fs.existsSync(target));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview refuses loc-like text inside XML CDATA instead of treating it as sitemap coverage", () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-cdata-loc-"));
   try {

@@ -21,6 +21,10 @@ function sitemapLocations(text) {
   // Internal DTD declarations can contain apparent <loc> markup that is not
   // a sitemap entry; external entities also make local validation unsafe.
   if (/<!DOCTYPE\b/i.test(content)) throw new Error("DOCTYPE in sitemap requires XML-aware validation");
+  // An XML declaration at the beginning is expected in built sitemaps, but
+  // other processing instructions can contain apparent <loc> markup as data.
+  const withoutDeclaration = content.replace(/^\uFEFF?<\?xml\s+[^<>]*\?>/, "");
+  if (withoutDeclaration.includes("<?")) throw new Error("Processing instruction in sitemap requires XML-aware validation");
   // CDATA treats apparent <loc> markup as text, not sitemap entries. This
   // narrow scanner cannot distinguish its contents from real URL elements.
   if (content.includes("<![CDATA[")) throw new Error("CDATA in sitemap requires XML-aware validation");
