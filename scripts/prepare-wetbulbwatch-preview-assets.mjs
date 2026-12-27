@@ -23,7 +23,12 @@ function sitemapLocations(text) {
   for (const tag of content.matchAll(/<loc(?=[\s/>])[^>]*>/g)) {
     if (!/^<loc\s*>$/.test(tag[0])) throw new Error("Unvalidated sitemap loc element");
   }
-  return [...content.matchAll(/<loc\s*>([^<]*)<\/loc\s*>/g)].map((match) => match[1]);
+  return [...content.matchAll(/<loc\s*>([^<]*)<\/loc\s*>/g)].map((match) => {
+    // XML entities alter the crawler-visible URL (including its host and
+    // delimiters). This narrow scanner cannot validate the decoded value.
+    if (match[1].includes("&")) throw new Error("Entity in sitemap loc requires XML-aware validation");
+    return match[1];
+  });
 }
 
 export function prepareWetBulbWatchAssets({
