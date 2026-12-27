@@ -110,9 +110,9 @@ export function prepareWetBulbWatchAssets({
         const decodedUrl = text.replace(/\\(?:u00|x)([0-7][0-9a-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
           .replaceAll("\\/", "/")
           .replace(/%([0-7][0-9a-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-        // HTML attribute entities resolve before navigation; decode only
-        // ASCII URL host characters, not arbitrary asset content.
-        const htmlUrl = decodedUrl.replace(/&(?:#(?:x([0-9a-f]+)|([0-9]+))|(sol|period|colon));/gi,
+        // HTML attribute entities resolve before navigation, including numeric
+        // references without a semicolon; decode only ASCII URL host characters.
+        const htmlUrl = decodedUrl.replace(/&(?:#(?:x([0-9a-f]+)|([0-9]+));?|(sol|period|colon);)/gi,
           (match, hex, decimal, named) => {
             const code = hex ? parseInt(hex, 16) : decimal ? parseInt(decimal, 10) : null;
             if (code !== null && code <= 127) {

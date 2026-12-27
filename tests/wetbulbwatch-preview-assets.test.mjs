@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { JSDOM } from "jsdom";
 import { prepareWetBulbWatchAssets } from "../scripts/prepare-wetbulbwatch-preview-assets.mjs";
 
 const OLD = "https://www.wetbulb35.com";
@@ -365,6 +366,31 @@ test("preview rejects HTML-entity-encoded old-host links in copied pages", () =>
       "https://www.wetbulb&#x33;5.com/api/weather",
     ]) {
       fs.writeFileSync(path.join(source, "legacy.html"), `<a href="${encoded}">Legacy</a>`);
+      assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*legacy\.html/i);
+      assert.ok(!fs.existsSync(target));
+    }
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("preview rejects browser-resolved semicolonless numeric entities in old-host links", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-semicolonless-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>`);
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    for (const encoded of [
+      "https:&#47&#47www.wetbulb35.com/api/weather",
+      "https://www.wetbulb35&#46com/api/weather",
+      "https://www.wetbulb&#x33&#53.com/api/weather",
+    ]) {
+      const html = `<a href="${encoded}">Legacy</a>`;
+      assert.equal(new JSDOM(html).window.document.querySelector("a").href, `${OLD}/api/weather`);
+      fs.writeFileSync(path.join(source, "legacy.html"), html);
       assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*legacy\.html/i);
       assert.ok(!fs.existsSync(target));
     }
