@@ -129,6 +129,9 @@ export function prepareWetBulbWatchAssets({
       // dot segments (including percent-encoded dots) before browser navigation.
       const migrated = location.replace(OLD, NEW).replace(OLD_APEX, NEW);
       const browserUrl = new URL(migrated).href;
+      // A single dot-segment alias is also unsafe: the crawler would index a
+      // different route from the one written into the migrated sitemap.
+      if (browserUrl !== migrated) throw new Error(`Noncanonical sitemap page URL in ${name}: ${migrated}`);
       if (pageUrls.has(browserUrl)) throw new Error(`Duplicate sitemap page URL in ${name}: ${migrated}`);
       pageUrls.add(browserUrl);
     }

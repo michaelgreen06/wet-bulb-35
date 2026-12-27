@@ -712,7 +712,26 @@ test("preview rejects sitemap page aliases that a browser resolves to the same U
     for (const alias of ["/other/../city/", "/other/%2e%2e/city/"]) {
       assert.equal(new URL(`${NEW}${alias}`).href, `${NEW}/city/`);
       fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc><loc>${OLD}${alias}</loc>`);
-      assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /duplicate sitemap page URL/i);
+      assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /noncanonical sitemap page URL/i);
+      assert.ok(!fs.existsSync(target));
+    }
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test("preview rejects noncanonical sitemap paths even without a duplicate", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-single-alias-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    for (const alias of ["/other/../city/", "/other/%2e%2e/city/"]) {
+      assert.equal(new URL(`${NEW}${alias}`).href, `${NEW}/city/`);
+      fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}${alias}</loc>`);
+      assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /noncanonical sitemap page URL/i);
       assert.ok(!fs.existsSync(target));
     }
   } finally {
