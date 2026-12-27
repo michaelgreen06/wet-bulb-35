@@ -578,6 +578,26 @@ test("preview preparation rejects foreign sitemap index origins before creating 
   }
 });
 
+test("preview rejects foreign sitemap URLs with XML-valid whitespace in closing loc tags", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-whitespace-loc-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    fs.writeFileSync(path.join(source, "sitemaps/present.xml"), `<urlset><loc>${OLD}/city/</loc></urlset>`);
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<sitemapindex><loc>${OLD}/sitemaps/present.xml</loc><loc>https://other.example/sitemaps/foreign.xml</loc ></sitemapindex>`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /unexpected sitemap index URL/i);
+    assert.ok(!fs.existsSync(target));
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<sitemapindex><loc>${OLD}/sitemaps/present.xml</loc></sitemapindex>`);
+    fs.writeFileSync(path.join(source, "sitemaps/present.xml"), `<urlset><loc>${OLD}/city/</loc><loc>https://other.example/foreign/</loc ></urlset>`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /unexpected sitemap member URL/i);
+    assert.ok(!fs.existsSync(target));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview preparation rejects foreign robots sitemap directives", () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-robots-origin-"));
   try {

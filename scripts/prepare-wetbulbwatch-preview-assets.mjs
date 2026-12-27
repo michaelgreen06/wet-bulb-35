@@ -75,7 +75,7 @@ export function prepareWetBulbWatchAssets({
   const memberNames = new Set(names);
   const validatedSitemaps = new Map([["sitemap.xml", indexText], ["robots.txt", robotsText]]);
   const indexedNames = new Set();
-  for (const match of withoutXmlComments(indexText).matchAll(/<loc>([^<]+)<\/loc>/g)) {
+  for (const match of withoutXmlComments(indexText).matchAll(/<loc\s*>([^<]+)<\/loc\s*>/g)) {
     const url = match[1];
     const prefix = [`${OLD}/sitemaps/`, `${OLD_APEX}/sitemaps/`].find((origin) => url.startsWith(origin));
     if (!prefix) throw new Error(`Unexpected sitemap index URL: ${url}`);
@@ -88,7 +88,7 @@ export function prepareWetBulbWatchAssets({
     if (!indexedNames.has(name)) throw new Error(`Sitemap index missing ${name}`);
     const memberText = fs.readFileSync(path.join(members, name), "utf8");
     validatedSitemaps.set(`sitemaps/${name}`, memberText);
-    const locations = [...withoutXmlComments(memberText).matchAll(/<loc>([^<]*)<\/loc>/g)].map((match) => match[1]);
+    const locations = [...withoutXmlComments(memberText).matchAll(/<loc\s*>([^<]*)<\/loc\s*>/g)].map((match) => match[1]);
     if (!locations.length) throw new Error(`Sitemap member missing page URLs: ${name}`);
     for (const location of locations) {
       if (!location.startsWith(`${OLD}/`) && !location.startsWith(`${OLD_APEX}/`)) {
