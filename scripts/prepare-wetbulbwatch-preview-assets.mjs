@@ -120,7 +120,8 @@ export function prepareWetBulbWatchAssets({
               : named?.toLowerCase() === "period" ? "."
               : named?.toLowerCase() === "colon" ? ":" : match;
           });
-        if (oldHostLink.test(htmlUrl)) {
+        // WHATWG URL hostname parsing treats these Unicode separators as dots.
+        if (oldHostLink.test(htmlUrl.replace(/[．。｡]/g, "."))) {
           throw new Error(`Old-host URL in copied asset: ${path.relative(source, file)}`);
         }
       }
