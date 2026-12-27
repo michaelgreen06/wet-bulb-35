@@ -37,9 +37,12 @@ def load_telegram_home(path):
     home = values.get("TELEGRAM_HOME_CHANNEL", "")
     token = values.get("TELEGRAM_BOT_TOKEN", "")
     allowed = values.get("TELEGRAM_ALLOWED_USERS", "")
+    # Parse whole allowlist entries, not digit substrings inside malformed
+    # identifiers; an invalid list must never authorize a Telegram send.
     if (not re.fullmatch(r"[0-9]+", home) or
             not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token) or
-            home not in re.findall(r"[0-9]+", allowed)):
+            not re.fullmatch(r"[0-9]+(?:[\s,]+[0-9]+)*", allowed) or
+            home not in re.split(r"[\s,]+", allowed)):
         raise ValueError("Telegram home user and bot config are not valid")
     return home, token
 

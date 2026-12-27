@@ -36,6 +36,14 @@ class DailyEntryTests(unittest.TestCase):
                 with self.subTest(alteration=alteration), self.assertRaises(ValueError):
                     module.load_telegram_home(env)
                 env.write_text(original)
+            for allowed in ("prefix987654321", "987654321suffix", "987654321;unparsed"):
+                env.write_text("TELEGRAM_BOT_TOKEN=123:secret\nTELEGRAM_HOME_CHANNEL=987654321\n"
+                               f"TELEGRAM_ALLOWED_USERS={allowed}\n")
+                with self.subTest(allowed=allowed), self.assertRaises(ValueError):
+                    module.load_telegram_home(env)
+            env.write_text("TELEGRAM_BOT_TOKEN=123:secret\nTELEGRAM_HOME_CHANNEL=987654321\n"
+                           "TELEGRAM_ALLOWED_USERS=12345, 987654321\n")
+            self.assertEqual(module.load_telegram_home(env), ("987654321", "123:secret"))
             os.chmod(env, 0o644)
             with self.assertRaises(ValueError):
                 module.load_telegram_home(env)
