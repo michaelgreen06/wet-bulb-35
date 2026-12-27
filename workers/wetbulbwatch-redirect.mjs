@@ -24,7 +24,10 @@ export default {
     for (let depth = 0; depth < 8; depth++) {
       // A downstream router may coalesce repeated slashes before matching /api.
       const routePath = decodedPath.replaceAll("\\", "/").replace(/\/+/g, "/");
-      if (routePath === "/api" || routePath.startsWith("/api/") || routePath.split("/").some((part) => part === "." || part === "..")) {
+      // Some downstream decoders split an encoded query/fragment delimiter
+      // before routing. Do not migrate a disguised old-host API request.
+      const routedBeforeDelimiter = routePath.split(/[?#]/, 1)[0];
+      if (routedBeforeDelimiter === "/api" || routedBeforeDelimiter.startsWith("/api/") || routePath.split("/").some((part) => part === "." || part === "..")) {
         blocked = true;
         break;
       }
