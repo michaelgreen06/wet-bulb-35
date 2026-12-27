@@ -102,7 +102,7 @@ export function prepareWetBulbWatchAssets({
       } else if (entry.isFile() && file !== index && file !== robots && !(dir === members && memberNames.has(entry.name)) && textAsset.test(entry.name)) {
         const text = fs.readFileSync(file, "utf8");
         // JSON and bundled JS can encode URL punctuation without changing the link.
-        const decodedUrl = text.replace(/\\u00(2e|2f|3a)/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replaceAll("\\/", "/");
+        const decodedUrl = text.replace(/\\(?:u00|x)(2e|2f|3a)/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))).replaceAll("\\/", "/");
         if (oldHostLink.test(decodedUrl)) {
           throw new Error(`Old-host URL in copied asset: ${path.relative(source, file)}`);
         }

@@ -161,6 +161,10 @@ test("preview preparation refuses a copied static asset linking back to the old 
     fs.writeFileSync(path.join(source, "assets/app.js"), String.raw`const endpoint = "https\u003a\u002f\u002fwww\u002ewetbulb35\u002ecom\u002fapi";`);
     assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/app\.js/i);
     assert.ok(!fs.existsSync(target));
+    // JS hexadecimal escapes can hide the same URL in a bundled asset.
+    fs.writeFileSync(path.join(source, "assets/app.js"), String.raw`const endpoint = "https\x3a\x2f\x2fwww\x2ewetbulb35\x2ecom\x2fapi";`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/app\.js/i);
+    assert.ok(!fs.existsSync(target));
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
