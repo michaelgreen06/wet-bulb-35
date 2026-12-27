@@ -102,9 +102,9 @@ export function prepareWetBulbWatchAssets({
         checkCopiedAssets(file);
       } else if (entry.isFile() && file !== index && file !== robots && !(dir === members && memberNames.has(entry.name)) && textAsset.test(entry.name)) {
         const text = fs.readFileSync(file, "utf8");
-        // JSON and bundled JS can encode URL punctuation without changing the link.
-        // Percent-encoded ASCII in a hostname is decoded by URL parsers as well.
-        const decodedUrl = text.replace(/\\(?:u00|x)(2e|2f|3a)/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+        // JSON and bundled JS can encode ASCII hostname letters/digits as well
+        // as punctuation. Percent-encoded ASCII is decoded by URL parsers too.
+        const decodedUrl = text.replace(/\\(?:u00|x)([0-7][0-9a-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
           .replaceAll("\\/", "/")
           .replace(/%([0-7][0-9a-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
         // HTML attribute entities resolve before navigation; only decode URL
