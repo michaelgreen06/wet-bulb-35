@@ -206,6 +206,8 @@ test("preview rejects HTML-entity-encoded old-host links in copied pages", () =>
       "https:&#47;&#47;www.wetbulb35.com/api/weather",
       "https:&#x2f;&#x2F;www.wetbulb35&#46;com/api/weather",
       "https:&sol;&sol;www.wetbulb35&period;com/api/weather",
+      "https://www.we&#116;bulb35.com/api/weather",
+      "https://www.wetbulb&#x33;5.com/api/weather",
     ]) {
       fs.writeFileSync(path.join(source, "legacy.html"), `<a href="${encoded}">Legacy</a>`);
       assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*legacy\.html/i);

@@ -107,14 +107,18 @@ export function prepareWetBulbWatchAssets({
         const decodedUrl = text.replace(/\\(?:u00|x)([0-7][0-9a-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
           .replaceAll("\\/", "/")
           .replace(/%([0-7][0-9a-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-        // HTML attribute entities resolve before navigation; only decode URL
-        // punctuation relevant to the host test, not arbitrary asset content.
+        // HTML attribute entities resolve before navigation; decode only
+        // ASCII URL host characters, not arbitrary asset content.
         const htmlUrl = decodedUrl.replace(/&(?:#(?:x([0-9a-f]+)|([0-9]+))|(sol|period|colon));/gi,
           (match, hex, decimal, named) => {
             const code = hex ? parseInt(hex, 16) : decimal ? parseInt(decimal, 10) : null;
-            return code === 47 || named?.toLowerCase() === "sol" ? "/"
-              : code === 46 || named?.toLowerCase() === "period" ? "."
-              : code === 58 || named?.toLowerCase() === "colon" ? ":" : match;
+            if (code !== null && code <= 127) {
+              const character = String.fromCharCode(code);
+              if (/[a-z0-9./:]/i.test(character)) return character;
+            }
+            return named?.toLowerCase() === "sol" ? "/"
+              : named?.toLowerCase() === "period" ? "."
+              : named?.toLowerCase() === "colon" ? ":" : match;
           });
         if (oldHostLink.test(htmlUrl)) {
           throw new Error(`Old-host URL in copied asset: ${path.relative(source, file)}`);
