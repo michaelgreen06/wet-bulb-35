@@ -104,6 +104,9 @@ export function prepareWetBulbWatchAssets({
       if (!location.startsWith(`${OLD}/`) && !location.startsWith(`${OLD_APEX}/`)) {
         throw new Error(`Unexpected sitemap member URL in ${name}: ${location}`);
       }
+      // Sitemap entries should identify canonical pages, not query or
+      // fragment aliases that might survive a host-only migration.
+      if (/[?#]/.test(location)) throw new Error(`Sitemap page URL has query or fragment in ${name}: ${location}`);
       // Apex and www collapse to one origin in the candidate preview.
       const migrated = location.replace(OLD, NEW).replace(OLD_APEX, NEW);
       if (pageUrls.has(migrated)) throw new Error(`Duplicate sitemap page URL in ${name}: ${migrated}`);

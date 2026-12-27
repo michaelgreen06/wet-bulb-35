@@ -641,6 +641,27 @@ test("preview rejects duplicate page URLs across sitemap members before publicat
   }
 });
 
+test("preview rejects sitemap page URLs with query or fragment aliases", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-page-alias-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    for (const suffix of ["?ref=old", "#section"]) {
+      fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/${suffix}</loc>`);
+      assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /sitemap page URL.*query or fragment/i);
+      assert.ok(!fs.existsSync(target));
+      assert.ok(!fs.existsSync(`${target}.lock`));
+    }
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>`);
+    assert.equal(prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }).sitemapMembers, 1);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview preparation rejects foreign robots sitemap directives", () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-robots-origin-"));
   try {
