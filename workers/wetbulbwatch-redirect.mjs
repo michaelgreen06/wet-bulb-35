@@ -40,7 +40,10 @@ export default {
       }
     }
     const finalRoutePath = decodedPath.replaceAll("\\", "/").replace(/\/+/g, "/");
-    if (blocked || decodedPath.includes("%") || finalRoutePath === "/api" || finalRoutePath.startsWith("/api/")) {
+    const finalBeforeDelimiter = finalRoutePath.split(/[?#]/, 1)[0];
+    if (blocked || decodedPath.includes("%") || finalBeforeDelimiter === "/api" ||
+        finalBeforeDelimiter.startsWith("/api/") ||
+        finalRoutePath.split("/").some((part) => part === "." || part === "..")) {
       return new Response(request.method === "HEAD" ? null : "Old-host API service required", {
         status: 503,
         headers: { "cache-control": "no-store", "strict-transport-security": HSTS },
