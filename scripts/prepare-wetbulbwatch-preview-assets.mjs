@@ -129,16 +129,26 @@ export function prepareWetBulbWatchAssets({
     }
   }
   checkCopiedAssets(source);
-  const staging = fs.mkdtempSync(path.join(path.dirname(output), ".wetbulbwatch-preview-"));
+  // Exclusive directory creation serializes this script's publishers without
+  // exposing partially copied output. A stale lock fails closed for inspection.
+  const lock = `${output}.lock`;
   try {
+    fs.mkdirSync(lock);
+  } catch (error) {
+    if (error.code === "EEXIST") throw new Error(`Preview publication in progress: ${lock}`);
+    throw error;
+  }
+  let staging;
+  try {
+    staging = fs.mkdtempSync(path.join(path.dirname(output), ".wetbulbwatch-preview-"));
     fs.cpSync(source, staging, { recursive: true });
     for (const file of ["sitemap.xml", "robots.txt", ...names.map((name) => `sitemaps/${name}`)]) {
       const target = path.join(staging, file);
       fs.writeFileSync(target, fs.readFileSync(target, "utf8").replaceAll(OLD, NEW).replaceAll(OLD_APEX, NEW));
     }
-    // A long asset copy leaves time for another process to create the target.
-    // Catch arrivals during copying; Node rename alone has no no-replace flag,
-    // so this is not a full cross-process publication lock.
+    // A long asset copy leaves time for a non-cooperating process to create the
+    // target. This guard catches that arrival, but cannot make rename no-replace
+    // against writers that do not honor the adjacent lock.
     try {
       fs.lstatSync(output);
       throw new Error(`Preview output already exists: ${output}`);
@@ -147,7 +157,8 @@ export function prepareWetBulbWatchAssets({
     }
     fs.renameSync(staging, output);
   } finally {
-    if (fs.existsSync(staging)) fs.rmSync(staging, { recursive: true, force: true });
+    if (staging && fs.existsSync(staging)) fs.rmSync(staging, { recursive: true, force: true });
+    fs.rmdirSync(lock);
   }
   return { output, sitemapMembers: names.length };
 }
