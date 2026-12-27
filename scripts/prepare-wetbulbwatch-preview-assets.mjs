@@ -106,7 +106,16 @@ export function prepareWetBulbWatchAssets({
         const decodedUrl = text.replace(/\\(?:u00|x)(2e|2f|3a)/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
           .replaceAll("\\/", "/")
           .replace(/%([0-7][0-9a-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-        if (oldHostLink.test(decodedUrl)) {
+        // HTML attribute entities resolve before navigation; only decode URL
+        // punctuation relevant to the host test, not arbitrary asset content.
+        const htmlUrl = decodedUrl.replace(/&(?:#(?:x([0-9a-f]+)|([0-9]+))|(sol|period|colon));/gi,
+          (match, hex, decimal, named) => {
+            const code = hex ? parseInt(hex, 16) : decimal ? parseInt(decimal, 10) : null;
+            return code === 47 || named?.toLowerCase() === "sol" ? "/"
+              : code === 46 || named?.toLowerCase() === "period" ? "."
+              : code === 58 || named?.toLowerCase() === "colon" ? ":" : match;
+          });
+        if (oldHostLink.test(htmlUrl)) {
           throw new Error(`Old-host URL in copied asset: ${path.relative(source, file)}`);
         }
       }
