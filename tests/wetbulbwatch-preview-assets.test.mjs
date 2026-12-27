@@ -116,6 +116,30 @@ test("preview refuses an existing dangling output symlink without replacing it",
   }
 });
 
+test("preview publication does not replace a directory created while assets are copying", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-publication-race-"));
+  const copy = fs.cpSync;
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>`);
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    fs.cpSync = (from, to, options) => {
+      const result = copy(from, to, options);
+      fs.mkdirSync(target);
+      return result;
+    };
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /already exists/i);
+    assert.ok(fs.statSync(target).isDirectory());
+    assert.deepEqual(fs.readdirSync(target), []);
+  } finally {
+    fs.cpSync = copy;
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview preparation fails closed for incomplete assets and does not create output", () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "wetbulbwatch-missing-"));
   try {

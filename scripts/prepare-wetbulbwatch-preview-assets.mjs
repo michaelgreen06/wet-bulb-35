@@ -136,6 +136,15 @@ export function prepareWetBulbWatchAssets({
       const target = path.join(staging, file);
       fs.writeFileSync(target, fs.readFileSync(target, "utf8").replaceAll(OLD, NEW).replaceAll(OLD_APEX, NEW));
     }
+    // A long asset copy leaves time for another process to create the target.
+    // Catch arrivals during copying; Node rename alone has no no-replace flag,
+    // so this is not a full cross-process publication lock.
+    try {
+      fs.lstatSync(output);
+      throw new Error(`Preview output already exists: ${output}`);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
     fs.renameSync(staging, output);
   } finally {
     if (fs.existsSync(staging)) fs.rmSync(staging, { recursive: true, force: true });
