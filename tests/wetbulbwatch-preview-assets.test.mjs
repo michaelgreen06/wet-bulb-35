@@ -202,6 +202,13 @@ test("preview preparation refuses a copied static asset linking back to the old 
       assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/app\.js/i);
       assert.ok(!fs.existsSync(target));
     }
+    // IDNA compatibility folding also converts fullwidth ASCII host letters
+    // and digits to the old host, not just the hostname separators.
+    const fullwidthHost = "https://ｗｗｗ．ｗｅｔｂｕｌｂ３５．ｃｏｍ/api";
+    assert.equal(new URL(fullwidthHost).hostname, "www.wetbulb35.com");
+    fs.writeFileSync(path.join(source, "assets/app.js"), `const endpoint = "${fullwidthHost}";`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/app\.js/i);
+    assert.ok(!fs.existsSync(target));
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
