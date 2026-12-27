@@ -16,6 +16,16 @@ function withoutXmlComments(text) {
   return content;
 }
 
+function sitemapLocations(text) {
+  const content = withoutXmlComments(text);
+  // This narrow scanner does not parse XML attributes. Fail closed instead of
+  // silently ignoring a loc that a crawler would still interpret.
+  for (const tag of content.matchAll(/<loc(?=[\s/>])[^>]*>/g)) {
+    if (!/^<loc\s*>$/.test(tag[0])) throw new Error("Unvalidated sitemap loc element");
+  }
+  return [...content.matchAll(/<loc\s*>([^<]*)<\/loc\s*>/g)].map((match) => match[1]);
+}
+
 export function prepareWetBulbWatchAssets({
   sourceDir = path.join(root, "worker-assets"),
   outputDir = path.join(root, "worker-assets-wetbulbwatch"),
@@ -75,8 +85,7 @@ export function prepareWetBulbWatchAssets({
   const memberNames = new Set(names);
   const validatedSitemaps = new Map([["sitemap.xml", indexText], ["robots.txt", robotsText]]);
   const indexedNames = new Set();
-  for (const match of withoutXmlComments(indexText).matchAll(/<loc\s*>([^<]+)<\/loc\s*>/g)) {
-    const url = match[1];
+  for (const url of sitemapLocations(indexText)) {
     const prefix = [`${OLD}/sitemaps/`, `${OLD_APEX}/sitemaps/`].find((origin) => url.startsWith(origin));
     if (!prefix) throw new Error(`Unexpected sitemap index URL: ${url}`);
     const name = url.slice(prefix.length);
@@ -88,7 +97,7 @@ export function prepareWetBulbWatchAssets({
     if (!indexedNames.has(name)) throw new Error(`Sitemap index missing ${name}`);
     const memberText = fs.readFileSync(path.join(members, name), "utf8");
     validatedSitemaps.set(`sitemaps/${name}`, memberText);
-    const locations = [...withoutXmlComments(memberText).matchAll(/<loc\s*>([^<]*)<\/loc\s*>/g)].map((match) => match[1]);
+    const locations = sitemapLocations(memberText);
     if (!locations.length) throw new Error(`Sitemap member missing page URLs: ${name}`);
     for (const location of locations) {
       if (!location.startsWith(`${OLD}/`) && !location.startsWith(`${OLD_APEX}/`)) {
