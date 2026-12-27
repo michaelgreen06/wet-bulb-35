@@ -59,6 +59,22 @@ class DeliveryTests(unittest.TestCase):
             latest_path = self.archive(root, later, "a-later.json.gz")
             self.assertEqual(delivery.select_snapshot(root, now), latest_path)
 
+    def test_same_model_run_prefers_latest_generation_across_overlapping_windows(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            now = dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc)
+            latest = fixture.snapshot()
+            latest["generatedAt"] = "2026-12-23T09:00:00Z"
+            latest_path = self.archive(root, latest, "latest.json.gz")
+            older = fixture.snapshot()
+            older["validFrom"] = "2026-12-23T10:30:00Z"
+            older["validTo"] = "2026-12-24T10:30:00Z"
+            older["generatedAt"] = "2026-12-23T08:00:00Z"
+            for row in older["hotspots"]:
+                row["peakTime"] = "2026-12-23T13:00:00Z"
+            self.archive(root, older, "later-window-older-generation.json.gz")
+            self.assertEqual(delivery.select_snapshot(root, now), latest_path)
+
     def test_future_generated_snapshot_cannot_replace_a_published_current_forecast(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
