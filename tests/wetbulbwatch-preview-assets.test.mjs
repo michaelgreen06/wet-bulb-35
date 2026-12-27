@@ -169,6 +169,31 @@ test("two cooperating preview preparers cannot publish the same output concurren
   }
 });
 
+test("preview refuses an old-host link introduced in a copied asset after source validation", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-copy-race-"));
+  const copy = fs.cpSync;
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.mkdirSync(path.join(source, "assets"));
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>`);
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    fs.writeFileSync(path.join(source, "assets/app.js"), "const page = 'safe';");
+    fs.cpSync = (from, to, options) => {
+      fs.writeFileSync(path.join(source, "assets/app.js"), `const endpoint = '${OLD}/api/weather';`);
+      return copy(from, to, options);
+    };
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/app\.js/i);
+    assert.ok(!fs.existsSync(target));
+    assert.ok(!fs.existsSync(`${target}.lock`));
+  } finally {
+    fs.cpSync = copy;
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview preparation fails closed for incomplete assets and does not create output", () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "wetbulbwatch-missing-"));
   try {

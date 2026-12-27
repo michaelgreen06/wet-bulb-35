@@ -95,12 +95,13 @@ export function prepareWetBulbWatchAssets({
   const textAsset = /\.(?:m?js|css|json|map|svg|html?|txt|xml|webmanifest)$/i;
   // URL userinfo (including multiple @ signs) still navigates to the old hostname.
   const oldHostLink = /(?:https?:)?\/\/(?:[^\s/?#"'`<>]+@)?(?:www\.)?wetbulb35\.com\.?(?::\d{1,5})?(?=[/?#"'`\s<)]|$)/i;
-  function checkCopiedAssets(dir) {
+  function checkCopiedAssets(dir, base) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const file = path.join(dir, entry.name);
+      const relative = path.relative(base, file);
       if (entry.isDirectory()) {
-        checkCopiedAssets(file);
-      } else if (entry.isFile() && file !== index && file !== robots && !(dir === members && memberNames.has(entry.name)) && textAsset.test(entry.name)) {
+        checkCopiedAssets(file, base);
+      } else if (entry.isFile() && relative !== "sitemap.xml" && relative !== "robots.txt" && !(path.dirname(relative) === "sitemaps" && memberNames.has(entry.name)) && textAsset.test(entry.name)) {
         const text = fs.readFileSync(file, "utf8");
         // JSON and bundled JS can encode ASCII hostname letters/digits as well
         // as punctuation. Percent-encoded ASCII is decoded by URL parsers too.
@@ -123,12 +124,11 @@ export function prepareWetBulbWatchAssets({
         // WHATWG URL hostname parsing folds fullwidth ASCII as well as these
         // Unicode separators. Scan the compatibility-normalized text too.
         if (oldHostLink.test(htmlUrl.normalize("NFKC").replace(/[．。｡]/g, "."))) {
-          throw new Error(`Old-host URL in copied asset: ${path.relative(source, file)}`);
+          throw new Error(`Old-host URL in copied asset: ${relative}`);
         }
       }
     }
   }
-  checkCopiedAssets(source);
   // Exclusive directory creation serializes this script's publishers without
   // exposing partially copied output. A stale lock fails closed for inspection.
   const lock = `${output}.lock`;
@@ -142,6 +142,9 @@ export function prepareWetBulbWatchAssets({
   try {
     staging = fs.mkdtempSync(path.join(path.dirname(output), ".wetbulbwatch-preview-"));
     fs.cpSync(source, staging, { recursive: true });
+    // Check the actual copied bytes, not source bytes that may change during
+    // copying. A late old-host link must not appear in the published preview.
+    checkCopiedAssets(staging, staging);
     for (const file of ["sitemap.xml", "robots.txt", ...names.map((name) => `sitemaps/${name}`)]) {
       const target = path.join(staging, file);
       fs.writeFileSync(target, fs.readFileSync(target, "utf8").replaceAll(OLD, NEW).replaceAll(OLD_APEX, NEW));
