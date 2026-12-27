@@ -4,6 +4,8 @@
 No weather requests or publication. Telegram delivery is a separate increment.
 """
 import argparse
+import ctypes
+import errno
 import gzip
 import html
 import importlib.util
@@ -119,6 +121,24 @@ def png_from_svg(svg):
     return png
 
 
+def rename_exclusive(staged, destination):
+    """Atomically publish the completed directory without replacing a competing writer."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    renameat2 = getattr(libc, "renameat2", None)
+    if renameat2 is None:
+        raise OSError(errno.ENOSYS, "exclusive directory rename unavailable")
+    renameat2.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int,
+                          ctypes.c_char_p, ctypes.c_uint)
+    renameat2.restype = ctypes.c_int
+    # Linux renameat2 RENAME_NOREPLACE; unlike os.rename this refuses even an
+    # empty destination directory created after the existence check.
+    if renameat2(-100, os.fsencode(staged), -100, os.fsencode(destination), 1) != 0:
+        code = ctypes.get_errno()
+        if code == errno.EEXIST:
+            raise FileExistsError(code, os.strerror(code), destination)
+        raise OSError(code, os.strerror(code), destination)
+
+
 def write_preview(document, destination):
     """Publish PNG and caption as one new directory; never replace an existing preview."""
     destination = Path(destination)
@@ -134,7 +154,7 @@ def write_preview(document, destination):
         (staged / "caption.txt").write_text(caption + "\n", encoding="utf-8")
         if destination.exists() or destination.is_symlink():
             raise FileExistsError(destination)
-        os.rename(staged, destination)
+        rename_exclusive(staged, destination)
     return destination / "forecast.png", destination / "caption.txt"
 
 

@@ -181,6 +181,21 @@ class PreviewTests(unittest.TestCase):
             self.assertEqual(data, png.read_bytes())
             self.assertEqual([item.name for item in Path(directory).iterdir()], ["daily-preview"])
 
+    @unittest.skipUnless(shutil.which("rsvg-convert"), "rsvg-convert is required")
+    def test_competing_empty_directory_cannot_be_replaced_during_publish(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "daily-preview"
+            original_publish = preview.rename_exclusive
+            def competing_writer(staged, destination):
+                target.mkdir()
+                return original_publish(staged, destination)
+            with patch.object(preview, "rename_exclusive", side_effect=competing_writer):
+                with self.assertRaises(FileExistsError):
+                    preview.write_preview(fixture.snapshot(), target)
+            self.assertTrue(target.is_dir())
+            self.assertEqual(list(target.iterdir()), [])
+            self.assertEqual([item.name for item in Path(directory).iterdir()], ["daily-preview"])
+
     def test_failed_conversion_leaves_no_partial_artifact(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "daily-preview"
