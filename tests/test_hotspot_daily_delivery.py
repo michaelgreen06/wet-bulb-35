@@ -156,6 +156,38 @@ class DeliveryTests(unittest.TestCase):
             self.assertIn("New leader", (second_png.parent / "caption.txt").read_text())
             self.assertEqual(len(list((root / "outputs").iterdir())), 2)
 
+    def test_competing_identical_preview_publication_is_reused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.archive(root, fixture.snapshot(), "current.json.gz")
+            now = dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc)
+            original_write = delivery.preview.write_preview
+            def competing_writer(document, target):
+                original_write(document, target)
+                raise FileExistsError(target)
+            with patch.object(delivery.preview, "png_from_svg", return_value=PNG_SAMPLE), \
+                 patch.object(delivery.preview, "write_preview", side_effect=competing_writer):
+                png, caption = delivery.prepare_artifacts(root, root / "outputs", now)
+            self.assertEqual(png.read_bytes(), PNG_SAMPLE)
+            self.assertIn("Forecasts may change", caption.read_text())
+            self.assertEqual(len(list((root / "outputs").iterdir())), 1)
+
+    def test_competing_different_preview_publication_fails_closed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.archive(root, fixture.snapshot(), "current.json.gz")
+            now = dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc)
+            original_write = delivery.preview.write_preview
+            def competing_writer(document, target):
+                altered = fixture.snapshot()
+                altered["hotspots"][0]["name"] = "Different leader"
+                original_write(altered, target)
+                raise FileExistsError(target)
+            with patch.object(delivery.preview, "png_from_svg", return_value=PNG_SAMPLE), \
+                 patch.object(delivery.preview, "write_preview", side_effect=competing_writer):
+                with self.assertRaisesRegex(ValueError, "existing preview differs"):
+                    delivery.prepare_artifacts(root, root / "outputs", now)
+
     def test_send_once_records_success_and_does_not_resend_on_retry(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

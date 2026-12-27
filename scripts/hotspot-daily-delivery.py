@@ -78,7 +78,7 @@ def prepare_artifacts(archive_dir, output_root, now):
     target = output_root / (window.strftime("%Y%m%dT%H%M%SZ") + "-" +
                             initialization.strftime("%Y%m%dT%H%M%SZ") + "-" +
                             generated.strftime("%Y%m%dT%H%M%SZ"))
-    if target.exists() or target.is_symlink():
+    def verify_existing():
         png, caption = target / "forecast.png", target / "caption.txt"
         if (target.is_symlink() or not target.is_dir() or png.is_symlink() or
                 caption.is_symlink() or not png.is_file() or not caption.is_file() or
@@ -88,9 +88,18 @@ def prepare_artifacts(archive_dir, output_root, now):
         if (png.read_bytes() != preview.png_from_svg(svg) or
                 caption.read_bytes() != (expected_caption + "\n").encode("utf-8")):
             raise ValueError("existing preview differs from current forecast")
-    else:
-        png, caption = preview.write_preview(document, target)
-    return png, caption
+        return png, caption
+
+    if target.exists() or target.is_symlink():
+        return verify_existing()
+    try:
+        return preview.write_preview(document, target)
+    except FileExistsError:
+        # Another writer may have won the exclusive publish after our check.
+        # Reuse only its complete, byte-identical pair; never overwrite it.
+        if target.exists() or target.is_symlink():
+            return verify_existing()
+        raise
 
 
 def prepare(archive_dir, output_root, now):
