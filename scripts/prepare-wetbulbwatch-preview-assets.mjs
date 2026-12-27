@@ -93,7 +93,8 @@ export function prepareWetBulbWatchAssets({
   // Copied app assets are not rewritten: an absolute old-host URL here would
   // quietly route preview visitors back to the old service.
   const textAsset = /\.(?:m?js|css|json|map|svg|html?|txt|xml|webmanifest)$/i;
-  const oldHostLink = /(?:https?:)?\/\/(?:www\.)?wetbulb35\.com(?::\d{1,5})?(?=[/?#"'`\s<]|$)/i;
+  // An optional URL userinfo prefix still navigates to the old hostname.
+  const oldHostLink = /(?:https?:)?\/\/(?:[^\s/?#"'`<>@]+@)?(?:www\.)?wetbulb35\.com(?::\d{1,5})?(?=[/?#"'`\s<]|$)/i;
   function checkCopiedAssets(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const file = path.join(dir, entry.name);

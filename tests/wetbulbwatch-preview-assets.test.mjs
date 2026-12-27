@@ -147,6 +147,12 @@ test("preview preparation refuses a copied static asset linking back to the old 
     fs.writeFileSync(path.join(source, "assets/app.js"), "const image = '//wetbulb35.com/old.jpg';");
     assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/app\.js/i);
     assert.ok(!fs.existsSync(target));
+    // URL userinfo does not change the navigation hostname.
+    for (const link of ["https://viewer:secret@www.wetbulb35.com/api/weather", "//viewer@wetbulb35.com/old.jpg"]) {
+      fs.writeFileSync(path.join(source, "assets/app.js"), `const endpoint = "${link}";`);
+      assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/app\.js/i);
+      assert.ok(!fs.existsSync(target));
+    }
     fs.writeFileSync(path.join(source, "assets/app.js"), `const endpoint = "${OLD}:443/api/weather";`);
     assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/app\.js/i);
     assert.ok(!fs.existsSync(target));
