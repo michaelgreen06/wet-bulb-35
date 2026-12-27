@@ -22,7 +22,11 @@ export function prepareWetBulbWatchAssets({
 } = {}) {
   const source = path.resolve(sourceDir);
   const output = path.resolve(outputDir);
-  if (output === source || output.startsWith(`${source}${path.sep}`) || source.startsWith(`${output}${path.sep}`)) {
+  // Resolve the output parent before staging: an alias to a directory inside
+  // source would otherwise place temporary copies inside the source tree.
+  const realSource = fs.realpathSync(source);
+  const realOutput = path.join(fs.realpathSync(path.dirname(output)), path.basename(output));
+  if (realOutput === realSource || realOutput.startsWith(`${realSource}${path.sep}`) || realSource.startsWith(`${realOutput}${path.sep}`)) {
     throw new Error("Preview output must be separate from the source assets");
   }
   // existsSync follows symlinks and misses a dangling output link. Refuse any

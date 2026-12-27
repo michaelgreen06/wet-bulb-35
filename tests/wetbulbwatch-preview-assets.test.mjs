@@ -117,6 +117,25 @@ test("preview refuses an existing dangling output symlink without replacing it",
   }
 });
 
+test("preview refuses an output whose parent symlink resolves inside the source", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-output-parent-link-"));
+  try {
+    const source = path.join(temp, "source");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>`);
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    const alias = path.join(temp, "source-alias");
+    fs.symlinkSync(source, alias, "dir");
+    const target = path.join(alias, "preview");
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /separate from the source/i);
+    assert.ok(!fs.existsSync(path.join(source, "preview")));
+    assert.ok(!fs.existsSync(path.join(source, "preview.lock")));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview publication does not replace a directory created while assets are copying", () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-publication-race-"));
   const copy = fs.cpSync;
