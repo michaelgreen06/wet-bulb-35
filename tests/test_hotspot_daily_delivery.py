@@ -115,6 +115,16 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "no current"):
                 delivery.select_snapshot(root, dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc))
 
+    def test_corrupt_deflate_member_does_not_block_other_current_forecasts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            current = self.archive(root, fixture.snapshot(), "current.json.gz")
+            # Valid gzip envelope, invalid DEFLATE stream: gzip raises zlib.error.
+            (root / "corrupt.json.gz").write_bytes(
+                b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03" + b"\xff" * 16)
+            now = dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc)
+            self.assertEqual(delivery.select_snapshot(root, now), current)
+
     def test_delivery_output_contains_one_native_media_tag_and_safe_caption(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

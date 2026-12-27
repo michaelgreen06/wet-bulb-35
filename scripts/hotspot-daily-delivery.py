@@ -18,6 +18,7 @@ import struct
 import tempfile
 import urllib.request
 import uuid
+import zlib
 
 PREVIEW_SCRIPT = Path(__file__).with_name("hotspot-daily-preview.py")
 spec = importlib.util.spec_from_file_location("hotspot_daily_preview", PREVIEW_SCRIPT)
@@ -55,7 +56,8 @@ def select_snapshot(directory, now):
             initialization = preview.archive.utc(document["discovery"]["initialization"])
             if start <= now < end and initialization <= generated <= now:
                 candidates.append((initialization, generated, start, path))
-        except (ValueError, OSError, EOFError, json.JSONDecodeError, gzip.BadGzipFile):
+        except (ValueError, OSError, EOFError, json.JSONDecodeError,
+                gzip.BadGzipFile, zlib.error):
             continue
     if not candidates:
         raise ValueError("no current validated archived forecast; refusing stale preview")
