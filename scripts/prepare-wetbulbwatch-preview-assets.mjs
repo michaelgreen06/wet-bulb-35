@@ -37,6 +37,9 @@ function sitemapLocations(text) {
     // XML entities alter the crawler-visible URL (including its host and
     // delimiters). This narrow scanner cannot validate the decoded value.
     if (match[1].includes("&")) throw new Error("Entity in sitemap loc requires XML-aware validation");
+    // WHATWG URL parsing drops trailing spaces and ASCII newlines/tabs, which
+    // otherwise bypass exact duplicate detection and change the indexed URL.
+    if (/\s/.test(match[1])) throw new Error("Whitespace in sitemap loc requires URL normalization review");
     return match[1];
   });
 }

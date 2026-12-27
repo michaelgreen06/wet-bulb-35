@@ -722,6 +722,29 @@ test("preview rejects sitemap page URLs with query or fragment aliases", () => {
   }
 });
 
+test("preview rejects sitemap loc whitespace that conceals duplicate browser URLs", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-loc-whitespace-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    for (const suffix of [" ", "\n", "\t"]) {
+      assert.equal(new URL(`${OLD}/city/${suffix}`).href, `${OLD}/city/`);
+      fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc><loc>${OLD}/city/${suffix}</loc>`);
+      assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /whitespace.*sitemap loc/i);
+      assert.ok(!fs.existsSync(target));
+    }
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>`);
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml </loc>`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /whitespace.*sitemap loc/i);
+    assert.ok(!fs.existsSync(target));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview rejects entity-encoded sitemap URLs before host and alias validation", () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-encoded-loc-"));
   try {
