@@ -180,8 +180,8 @@ class DeliveryTests(unittest.TestCase):
             png.write_bytes(PNG_SAMPLE)
             receipt_root = root / "receipts"
             now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
-            for caption in ("", "🌡" * 600):
-                with self.subTest(caption_length=len(caption)), self.assertRaises(ValueError):
+            for caption in ("", " \t\n", "🌡" * 600):
+                with self.subTest(caption=repr(caption[:20])), self.assertRaises(ValueError):
                     delivery.send_once(png, caption, "987654321", now, receipt_root,
                                        lambda *args: self.fail("must not send"))
             self.assertFalse(receipt_root.exists())

@@ -98,7 +98,7 @@ def prepare(archive_dir, output_root, now):
 def valid_photo_caption(caption):
     # Telegram measures text offsets in UTF-16 units. Count astral symbols as
     # two units so a rejected caption cannot consume the day's send receipt.
-    return isinstance(caption, str) and bool(caption) and len(caption.encode("utf-16-le")) // 2 <= 1024
+    return isinstance(caption, str) and bool(caption.strip()) and len(caption.encode("utf-16-le")) // 2 <= 1024
 
 
 def valid_chat_id(destination):
