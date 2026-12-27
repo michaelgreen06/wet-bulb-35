@@ -18,6 +18,9 @@ function withoutXmlComments(text) {
 
 function sitemapLocations(text) {
   const content = withoutXmlComments(text);
+  // CDATA treats apparent <loc> markup as text, not sitemap entries. This
+  // narrow scanner cannot distinguish its contents from real URL elements.
+  if (content.includes("<![CDATA[")) throw new Error("CDATA in sitemap requires XML-aware validation");
   // This narrow scanner does not parse XML attributes. Fail closed instead of
   // silently ignoring a loc that a crawler would still interpret.
   for (const tag of content.matchAll(/<loc(?=[\s/>])[^>]*>/g)) {

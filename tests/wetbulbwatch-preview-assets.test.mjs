@@ -578,6 +578,26 @@ test("preview preparation rejects foreign sitemap index origins before creating 
   }
 });
 
+test("preview refuses loc-like text inside XML CDATA instead of treating it as sitemap coverage", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-cdata-loc-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<urlset><loc>${OLD}/city/</loc></urlset>`);
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<sitemapindex><![CDATA[<loc>${OLD}/sitemaps/cities.xml</loc>]]></sitemapindex>`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /CDATA.*sitemap/i);
+    assert.ok(!fs.existsSync(target));
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<sitemapindex><loc>${OLD}/sitemaps/cities.xml</loc></sitemapindex>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<urlset><![CDATA[<loc>${OLD}/city/</loc>]]></urlset>`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /CDATA.*sitemap/i);
+    assert.ok(!fs.existsSync(target));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview rejects foreign sitemap URLs with XML-valid whitespace in closing loc tags", () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-whitespace-loc-"));
   try {
