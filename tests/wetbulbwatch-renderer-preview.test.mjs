@@ -57,6 +57,17 @@ test("new-origin preview renders representative canonical and social metadata wi
   assert.equal(providerCalls, 0);
 });
 
+test("migration gates browser Places key restrictions for the new hostname", () => {
+  const build = fs.readFileSync(path.join(root, "scripts/build-hono-renderer-assets.mjs"), "utf8");
+  const renderer = fs.readFileSync(path.join(root, "lib/page-renderer.mjs"), "utf8");
+  const checklist = fs.readFileSync(path.join(root, "docs/wetbulbwatch-migration-checklist.md"), "utf8");
+  assert.match(build, /placesApiKey: process\.env\.NEXT_PUBLIC_GOOGLE_PLACES_API_KEY/);
+  assert.match(renderer, /maps\.googleapis\.com\/maps\/api\/js\?key=/);
+  assert.match(checklist, /Google Places.*browser key.*HTTP referrer.*www\.wetbulbwatch\.com/is);
+  assert.match(checklist, /Do not widen the key to unrestricted referrers or change the key without separate approval/);
+  assert.match(checklist, /approved production-equivalent new-host test.*autocomplete selection.*static fallback/is);
+});
+
 test("unbound preview cannot serve weather, forecast or hotspot APIs", async () => {
   const app = createHonoPageRenderer();
   let providerCalls = 0;
