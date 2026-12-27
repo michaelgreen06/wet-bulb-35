@@ -209,6 +209,14 @@ test("preview preparation refuses a copied static asset linking back to the old 
     fs.writeFileSync(path.join(source, "assets/app.js"), `const endpoint = "${fullwidthHost}";`);
     assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/app\.js/i);
     assert.ok(!fs.existsSync(target));
+    // A final DNS root dot denotes the same old host even though URL.hostname
+    // retains the dot; do not publish this back-link in a new-origin preview.
+    for (const link of ["https://www.wetbulb35.com./api/weather", "//wetbulb35.com./old.jpg"]) {
+      assert.match(new URL(link, NEW).hostname, /^(?:www\.)?wetbulb35\.com\.$/);
+      fs.writeFileSync(path.join(source, "assets/app.js"), `const endpoint = "${link}";`);
+      assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/app\.js/i);
+      assert.ok(!fs.existsSync(target));
+    }
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
