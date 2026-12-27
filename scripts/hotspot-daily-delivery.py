@@ -102,10 +102,9 @@ def valid_photo_caption(caption):
 
 
 def valid_chat_id(destination):
-    """Accept only a nonzero decimal Telegram chat id, with at most one sign."""
+    """Accept canonical nonzero decimal IDs matching Telegram's numeric reply."""
     return (isinstance(destination, str) and
-            re.fullmatch(r"-?[0-9]+", destination) is not None and
-            int(destination) != 0)
+            re.fullmatch(r"-?[1-9][0-9]*", destination) is not None)
 
 
 def deliver(archive_dir, output_root, receipt_root, destination, token, now):

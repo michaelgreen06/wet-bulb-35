@@ -139,7 +139,7 @@ class DeliveryTests(unittest.TestCase):
             png.write_bytes(PNG_SAMPLE)
             receipt_root = root / "receipts"
             now = dt.datetime(2026, 12, 25, 12, tzinfo=dt.timezone.utc)
-            for destination in ("--123", "-", "0", "-0"):
+            for destination in ("--123", "-", "0", "-0", "00123", "-00123"):
                 with self.subTest(destination=destination), self.assertRaises(ValueError):
                     delivery.send_once(png, "caption", destination, now, receipt_root,
                                        lambda *args: self.fail("must not send"))
