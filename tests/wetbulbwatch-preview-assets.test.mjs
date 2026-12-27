@@ -147,6 +147,12 @@ test("preview preparation refuses a copied static asset linking back to the old 
     fs.writeFileSync(path.join(source, "assets/app.js"), "const image = '//wetbulb35.com/old.jpg';");
     assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/app\.js/i);
     assert.ok(!fs.existsSync(target));
+    // A CSS url() can close immediately after the hostname without a slash.
+    fs.writeFileSync(path.join(source, "assets/app.js"), "const page = 'safe';");
+    fs.writeFileSync(path.join(source, "assets/theme.css"), `body { background: url(${OLD}); }`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/theme\.css/i);
+    assert.ok(!fs.existsSync(target));
+    fs.rmSync(path.join(source, "assets/theme.css"));
     // URL userinfo does not change the navigation hostname.
     for (const link of ["https://viewer:secret@www.wetbulb35.com/api/weather", "//viewer@wetbulb35.com/old.jpg", "https://viewer@tenant@www.wetbulb35.com/api/weather", "//viewer@tenant@wetbulb35.com/old.jpg"]) {
       assert.match(new URL(link, NEW).hostname, /^(?:www\.)?wetbulb35\.com$/);
