@@ -125,10 +125,12 @@ export function prepareWetBulbWatchAssets({
       // Sitemap entries should identify canonical pages, not query or
       // fragment aliases that might survive a host-only migration.
       if (/[?#]/.test(location)) throw new Error(`Sitemap page URL has query or fragment in ${name}: ${location}`);
-      // Apex and www collapse to one origin in the candidate preview.
+      // Apex and www collapse to one origin; WHATWG URL parsing also resolves
+      // dot segments (including percent-encoded dots) before browser navigation.
       const migrated = location.replace(OLD, NEW).replace(OLD_APEX, NEW);
-      if (pageUrls.has(migrated)) throw new Error(`Duplicate sitemap page URL in ${name}: ${migrated}`);
-      pageUrls.add(migrated);
+      const browserUrl = new URL(migrated).href;
+      if (pageUrls.has(browserUrl)) throw new Error(`Duplicate sitemap page URL in ${name}: ${migrated}`);
+      pageUrls.add(browserUrl);
     }
   }
   // Copied app assets are not rewritten: an absolute old-host URL here would
