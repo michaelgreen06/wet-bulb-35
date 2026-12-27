@@ -165,6 +165,13 @@ test("preview preparation refuses a copied static asset linking back to the old 
     fs.writeFileSync(path.join(source, "assets/app.js"), String.raw`const endpoint = "https\x3a\x2f\x2fwww\x2ewetbulb35\x2ecom\x2fapi";`);
     assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/app\.js/i);
     assert.ok(!fs.existsSync(target));
+    // Browsers also percent-decode ASCII hostname punctuation before navigation.
+    for (const encodedHost of ["www.wetbulb35%2ecom", "www%2ewetbulb35.com"]) {
+      assert.equal(new URL(`https://${encodedHost}/api`).hostname, "www.wetbulb35.com");
+      fs.writeFileSync(path.join(source, "assets/app.js"), `const endpoint = "https://${encodedHost}/api";`);
+      assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /old-host URL.*assets\/app\.js/i);
+      assert.ok(!fs.existsSync(target));
+    }
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
