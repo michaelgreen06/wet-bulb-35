@@ -93,6 +93,7 @@ export function prepareWetBulbWatchAssets({
     if (indexedNames.has(name)) throw new Error(`Duplicate sitemap index member: ${name}`);
     indexedNames.add(name);
   }
+  const pageUrls = new Set();
   for (const name of names) {
     if (!indexedNames.has(name)) throw new Error(`Sitemap index missing ${name}`);
     const memberText = fs.readFileSync(path.join(members, name), "utf8");
@@ -103,6 +104,10 @@ export function prepareWetBulbWatchAssets({
       if (!location.startsWith(`${OLD}/`) && !location.startsWith(`${OLD_APEX}/`)) {
         throw new Error(`Unexpected sitemap member URL in ${name}: ${location}`);
       }
+      // Apex and www collapse to one origin in the candidate preview.
+      const migrated = location.replace(OLD, NEW).replace(OLD_APEX, NEW);
+      if (pageUrls.has(migrated)) throw new Error(`Duplicate sitemap page URL in ${name}: ${migrated}`);
+      pageUrls.add(migrated);
     }
   }
   // Copied app assets are not rewritten: an absolute old-host URL here would
