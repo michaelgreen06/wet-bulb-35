@@ -39,7 +39,7 @@ def read_snapshot(path):
 
 
 def select_snapshot(directory, now):
-    """Pick the latest model initialization whose 24-hour window contains now."""
+    """Pick the latest current model run, then its newest generated snapshot."""
     if now.tzinfo is None or now.utcoffset() != dt.timedelta(0):
         raise ValueError("current time must be UTC")
     directory = Path(directory)
@@ -54,12 +54,12 @@ def select_snapshot(directory, now):
             generated = preview.archive.utc(document["generatedAt"])
             initialization = preview.archive.utc(document["discovery"]["initialization"])
             if start <= now < end and initialization <= generated <= now:
-                candidates.append((initialization, start, path))
+                candidates.append((initialization, start, generated, path))
         except (ValueError, OSError, EOFError, json.JSONDecodeError, gzip.BadGzipFile):
             continue
     if not candidates:
         raise ValueError("no current validated archived forecast; refusing stale preview")
-    return max(candidates)[2]
+    return max(candidates)[3]
 
 
 def prepare_artifacts(archive_dir, output_root, now):

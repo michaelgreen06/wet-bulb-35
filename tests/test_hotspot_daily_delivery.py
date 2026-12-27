@@ -47,6 +47,18 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "no current"):
                 delivery.select_snapshot(root, dt.datetime(2026, 12, 25, 11, tzinfo=dt.timezone.utc))
 
+    def test_same_model_run_prefers_latest_generated_snapshot(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            now = dt.datetime(2026, 12, 23, 11, tzinfo=dt.timezone.utc)
+            earlier = fixture.snapshot()
+            earlier["generatedAt"] = "2026-12-23T07:00:00Z"
+            self.archive(root, earlier, "z-earlier.json.gz")
+            later = fixture.snapshot()
+            later["generatedAt"] = "2026-12-23T08:00:00Z"
+            latest_path = self.archive(root, later, "a-later.json.gz")
+            self.assertEqual(delivery.select_snapshot(root, now), latest_path)
+
     def test_future_generated_snapshot_cannot_replace_a_published_current_forecast(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
