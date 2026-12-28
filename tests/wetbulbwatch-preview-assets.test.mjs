@@ -162,6 +162,35 @@ test("preview publication does not replace a directory created while assets are 
   }
 });
 
+test("preview publication does not replace a non-cooperating writer after the final existence check", { skip: process.platform !== "linux" }, () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-final-race-"));
+  const lstat = fs.lstatSync;
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>`);
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    let checks = 0;
+    fs.lstatSync = (file, ...options) => {
+      if (file === target && ++checks === 2) {
+        fs.mkdirSync(target);
+        const error = new Error("No such file or directory");
+        error.code = "ENOENT";
+        throw error;
+      }
+      return lstat(file, ...options);
+    };
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /already exists/i);
+    assert.deepEqual(fs.readdirSync(target), []);
+    assert.ok(!fs.existsSync(`${target}.lock`));
+  } finally {
+    fs.lstatSync = lstat;
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("two cooperating preview preparers cannot publish the same output concurrently", () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-preview-lock-"));
   const copy = fs.cpSync;

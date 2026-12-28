@@ -2,6 +2,7 @@
 /** Copy an existing renderer build into an isolated, unbound new-origin preview. */
 import fs from "node:fs";
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { robotsAllowPublicPages } from "./release-indexing-checks.mjs";
@@ -280,7 +281,15 @@ export function prepareWetBulbWatchAssets({
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
     }
-    fs.renameSync(staging, output);
+    // renameSync replaces a competing empty directory after the check above.
+    // Linux renameat2(RENAME_NOREPLACE) makes that final claim atomic; never
+    // fall back to an overwrite-capable rename when the kernel lacks it.
+    try {
+      execFileSync("python3", [path.join(root, "scripts/rename-directory-no-replace.py"), staging, output]);
+    } catch (error) {
+      if (error.status === 17) throw new Error(`Preview output already exists: ${output}`);
+      throw error;
+    }
   } finally {
     if (staging && fs.existsSync(staging)) fs.rmSync(staging, { recursive: true, force: true });
     fs.rmdirSync(lock);
