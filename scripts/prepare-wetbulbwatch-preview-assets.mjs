@@ -22,7 +22,7 @@ function assertSitemapKind(text, kind) {
   // its loc values happen to match the expected URLs.
   const content = withoutXmlComments(text).replace(/^\uFEFF?\s*<\?xml\s+[^<>]*\?>/, "").trimStart();
   if (/<!DOCTYPE\b/i.test(content)) throw new Error("DOCTYPE in sitemap requires XML-aware validation");
-  const root = content.match(/^<(sitemapindex|urlset)(?=[\s/>])/);
+  const root = content.match(/^<(sitemapindex|urlset)(?=[\s/>])([^>]*)>/);
   const label = kind === "sitemapindex" ? "index" : "member";
   // Legacy minimal fixtures begin directly with loc; an unrelated XML root
   // containing valid-looking locs is not a sitemap and must fail closed.
@@ -31,6 +31,12 @@ function assertSitemapKind(text, kind) {
     throw new Error(`Wrong sitemap ${label} XML root`);
   }
   if (root[1] !== kind) throw new Error(`Wrong sitemap ${label} XML root: ${root[1]}`);
+  // A foreign default namespace makes these same-named elements unrelated to
+  // the sitemap protocol, even if their loc text looks like a valid URL.
+  const namespace = root[2].match(/\bxmlns\s*=\s*(["'])(.*?)\1/);
+  if (namespace && namespace[2] !== "http://www.sitemaps.org/schemas/sitemap/0.9") {
+    throw new Error(`Wrong sitemap ${label} XML namespace`);
+  }
   // When a root is present, require one complete envelope. The loc scanner
   // below is deliberately narrow; do not publish a visibly truncated or
   // concatenated sitemap merely because its loc entries still look valid.

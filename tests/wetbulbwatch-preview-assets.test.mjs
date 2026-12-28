@@ -750,6 +750,28 @@ test("preview rejects a sitemap index or member with the wrong XML root", () => 
   }
 });
 
+test("preview rejects a foreign sitemap namespace with valid-looking loc entries", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-foreign-namespace-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    const index = `<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>${OLD}/sitemaps/cities.xml</loc></sitemap></sitemapindex>`;
+    const member = `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${OLD}/city/</loc></url></urlset>`;
+    for (const name of ["sitemap.xml", "sitemaps/cities.xml"]) {
+      fs.writeFileSync(path.join(source, "sitemap.xml"), index);
+      fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), member);
+      const text = name === "sitemap.xml" ? index : member;
+      fs.writeFileSync(path.join(source, name), text.replace("http://www.sitemaps.org/schemas/sitemap/0.9", "urn:foreign"));
+      assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /sitemap.*namespace/i);
+      assert.ok(!fs.existsSync(target));
+    }
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview rejects unclosed or multiple explicit sitemap roots", () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-root-closure-"));
   try {
