@@ -74,6 +74,26 @@ test("preview accepts old apex sitemap index member URLs without changing member
   }
 });
 
+test("preview refuses index and member entries with the wrong XML container", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-wrong-container-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<urlset><url><loc>${OLD}/city/</loc></url></urlset>`);
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<sitemapindex><url><loc>${OLD}/sitemaps/cities.xml</loc></url></sitemapindex>`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /wrong sitemap index entry/i);
+    assert.ok(!fs.existsSync(target));
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<sitemapindex><sitemap><loc>${OLD}/sitemaps/cities.xml</loc></sitemap></sitemapindex>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<urlset><sitemap><loc>${OLD}/city/</loc></sitemap></urlset>`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /wrong sitemap member entry/i);
+    assert.ok(!fs.existsSync(target));
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview accepts an apex-only old robots sitemap directive", () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-apex-robots-"));
   try {

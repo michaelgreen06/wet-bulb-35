@@ -33,6 +33,12 @@ function assertSitemapKind(text, kind) {
     throw new Error(`Wrong sitemap ${label} XML root`);
   }
   if (root[1] !== kind) throw new Error(`Wrong sitemap ${label} XML root: ${root[1]}`);
+  // A loc under the opposite sitemap entry type is not a crawlable index
+  // member/page, even when its URL otherwise passes our narrow loc scanner.
+  const wrongEntry = kind === "sitemapindex" ? "url" : "sitemap";
+  if (new RegExp(`<\\/?${wrongEntry}(?=[\\s/>])`, "i").test(content)) {
+    throw new Error(`Wrong sitemap ${label} entry: ${wrongEntry}`);
+  }
   // A foreign default namespace makes these same-named elements unrelated to
   // the sitemap protocol, even if their loc text looks like a valid URL.
   const namespace = root[2].match(/\bxmlns\s*=\s*(["'])(.*?)\1/);
