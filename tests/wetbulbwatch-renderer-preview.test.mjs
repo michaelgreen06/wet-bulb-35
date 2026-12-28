@@ -73,7 +73,11 @@ test("migration checklist gives a local-only Worker smoke path without a deploy 
   assert.match(checklist, /node scripts\/prepare-wetbulbwatch-preview-assets\.mjs/);
   assert.match(checklist, /wrangler dev --local --config wrangler\.wetbulbwatch-preview\.toml --ip 127\.0\.0\.1/);
   assert.match(checklist, /curl --max-time 10 --silent --show-error --include http:\/\/127\.0\.0\.1:8787\/robots\.txt/);
+  assert.match(checklist, /curl --max-time 10 --silent --show-error --include http:\/\/127\.0\.0\.1:8787\/sitemap\.xml/);
+  assert.match(checklist, /curl --max-time 10 --silent --show-error --include http:\/\/127\.0\.0\.1:8787\/sitemaps\/sitemap-main\.xml/);
+  assert.match(checklist, /curl --max-time 10 --silent --show-error --include http:\/\/127\.0\.0\.1:8787\/wetbulb-temperature\/andorra\/encamp\/vila\//);
   assert.match(checklist, /curl --max-time 10 --silent --show-error --include http:\/\/127\.0\.0\.1:8787\/wetbulb-temperature\/andorra\/encamp\/vila\?unit=c/);
+  assert.match(checklist, /sitemap index.*member.*new-host loc.*city.*new-host canonical/is);
   assert.match(checklist, /curl --max-time 10 --silent --show-error --include --header 'Accept: text\/html' http:\/\/127\.0\.0\.1:8787\/missing-page/);
   assert.match(checklist, /308.*loopback Location.*\/wetbulb-temperature\/andorra\/encamp\/vila\/\?unit=c/is);
   assert.match(checklist, /404.*HTML/is);
