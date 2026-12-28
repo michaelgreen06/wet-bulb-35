@@ -101,14 +101,17 @@ export function prepareWetBulbWatchAssets({
     if (error.code !== "ENOENT") throw error;
   }
   // A copied symlink can bypass the text scan or point outside the build tree.
-  function assertNoSymlinks(file, base = source) {
+  // FIFOs/devices/sockets are not renderer assets and may block a copy/read.
+  function assertRegularAssets(file, base = source) {
     const stat = fs.lstatSync(file);
     if (stat.isSymbolicLink()) throw new Error(`Symlink in copied assets: ${path.relative(base, file) || "."}`);
     if (stat.isDirectory()) {
-      for (const entry of fs.readdirSync(file)) assertNoSymlinks(path.join(file, entry), base);
+      for (const entry of fs.readdirSync(file)) assertRegularAssets(path.join(file, entry), base);
+    } else if (!stat.isFile()) {
+      throw new Error(`Unsupported asset entry: ${path.relative(base, file) || "."}`);
     }
   }
-  assertNoSymlinks(source);
+  assertRegularAssets(source);
   const index = path.join(source, "sitemap.xml");
   const robots = path.join(source, "robots.txt");
   const members = path.join(source, "sitemaps");
@@ -225,7 +228,7 @@ export function prepareWetBulbWatchAssets({
   try {
     staging = fs.mkdtempSync(path.join(path.dirname(output), ".wetbulbwatch-preview-"));
     fs.cpSync(source, staging, { recursive: true });
-    assertNoSymlinks(staging, staging);
+    assertRegularAssets(staging, staging);
     // A mutable source build may gain a new member while copying. Only the
     // validated, indexed member inventory is allowed in the published tree.
     const stagedNames = fs.readdirSync(path.join(staging, "sitemaps"))
