@@ -57,11 +57,14 @@ test("new-origin preview renders representative canonical and social metadata wi
   assert.equal(providerCalls, 0);
 });
 
-test("repository onboarding does not present retired Vercel as the current migration release path", () => {
+test("repository onboarding separates legacy Next development from the Worker preview", () => {
   const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
   assert.match(readme, /Vercel.*retired.*Cloudflare Worker/is);
   assert.match(readme, /wetbulbwatch-migration-checklist\.md/);
   assert.match(readme, /Production deployment and domain cutover require separate approval/is);
+  assert.match(readme, /## Legacy Next\.js development[\s\S]*?npm run dev/);
+  assert.match(readme, /## Unbound Cloudflare Worker migration preview[\s\S]*?wrangler\.wetbulbwatch-preview\.toml/);
+  assert.match(readme, /unbound Cloudflare Worker migration preview[\s\S]*?not production-equivalent/i);
 });
 
 test("migration gates browser Places key restrictions for the new hostname", () => {

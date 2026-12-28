@@ -2,9 +2,13 @@ This repository includes a legacy [Next.js](https://nextjs.org) application, but
 
 For the proposed WetBulbWatch domain, use `docs/wetbulbwatch-migration-checklist.md` as preparation only. Production deployment and domain cutover require separate approval, production-equivalent parity, and a verified external-persistence restore path; do not attach either domain from the unbound local preview.
 
-## Getting Started
+## Unbound Cloudflare Worker migration preview
 
-First, run the development server:
+For a local, static new-origin preview, follow the build and test steps in `docs/wetbulbwatch-migration-checklist.md` using `wrangler.wetbulbwatch-preview.toml`. The unbound Cloudflare Worker migration preview is not production-equivalent: weather, hotspot APIs and persistence are deliberately absent. Do not use it as release authorization.
+
+## Legacy Next.js development
+
+The following `npm run dev` command starts the legacy Next app, not the live Cloudflare Worker. For legacy UI development, run the development server:
 
 ```bash
 npm run dev
