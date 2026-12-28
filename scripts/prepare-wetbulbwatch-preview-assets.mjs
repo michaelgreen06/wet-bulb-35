@@ -272,6 +272,16 @@ export function prepareWetBulbWatchAssets({
         : createHash("sha256").update(validated.replaceAll(OLD, NEW).replaceAll(OLD_APEX, NEW)).digest("hex");
       if (digest !== expected) throw new Error(`Asset bytes changed before publication: ${entry}`);
     }
+    // The staged copy may be internally coherent even if another build process
+    // changed the source after copying. Require the original input inventory to
+    // remain stable as well; this is still not an immutable filesystem snapshot.
+    const finalSourceInventory = assertRegularAssets(source);
+    if (finalSourceInventory.size !== sourceInventory.size || [...finalSourceInventory.keys()].some((entry) => !sourceInventory.has(entry))) {
+      throw new Error("Source asset inventory changed before publication");
+    }
+    for (const [entry, digest] of finalSourceInventory) {
+      if (digest !== sourceInventory.get(entry)) throw new Error(`Source asset bytes changed before publication: ${entry}`);
+    }
     // A long asset copy leaves time for a non-cooperating process to create the
     // target. This guard catches that arrival, but cannot make rename no-replace
     // against writers that do not honor the adjacent lock.
