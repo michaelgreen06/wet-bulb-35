@@ -21,9 +21,15 @@ function assertSitemapKind(text, kind) {
   // member must not masquerade as an index (or vice versa) merely because
   // its loc values happen to match the expected URLs.
   const content = withoutXmlComments(text).replace(/^\uFEFF?\s*<\?xml\s+[^<>]*\?>/, "").trimStart();
+  if (/<!DOCTYPE\b/i.test(content)) throw new Error("DOCTYPE in sitemap requires XML-aware validation");
   const root = content.match(/^<(sitemapindex|urlset)(?=[\s/>])/);
-  if (!root) return; // Legacy minimal fixtures contain loc elements without a root.
   const label = kind === "sitemapindex" ? "index" : "member";
+  // Legacy minimal fixtures begin directly with loc; an unrelated XML root
+  // containing valid-looking locs is not a sitemap and must fail closed.
+  if (!root) {
+    if (/^<loc\s*>/.test(content)) return;
+    throw new Error(`Wrong sitemap ${label} XML root`);
+  }
   if (root[1] !== kind) throw new Error(`Wrong sitemap ${label} XML root: ${root[1]}`);
   // When a root is present, require one complete envelope. The loc scanner
   // below is deliberately narrow; do not publish a visibly truncated or

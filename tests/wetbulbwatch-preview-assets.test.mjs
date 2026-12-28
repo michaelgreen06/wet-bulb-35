@@ -735,6 +735,16 @@ test("preview rejects a sitemap index or member with the wrong XML root", () => 
     fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<sitemapindex><loc>${OLD}/city/</loc></sitemapindex>`);
     assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /sitemap member.*root/i);
     assert.ok(!fs.existsSync(target));
+    // A foreign XML root is not a legacy rootless loc fixture. Its loc text
+    // must not masquerade as a valid index or member during preview creation.
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<urlset><loc>${OLD}/city/</loc></urlset>`);
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<feed><loc>${OLD}/sitemaps/cities.xml</loc></feed>`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /sitemap index.*root/i);
+    assert.ok(!fs.existsSync(target));
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<sitemapindex><loc>${OLD}/sitemaps/cities.xml</loc></sitemapindex>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<feed><loc>${OLD}/city/</loc></feed>`);
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /sitemap member.*root/i);
+    assert.ok(!fs.existsSync(target));
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
