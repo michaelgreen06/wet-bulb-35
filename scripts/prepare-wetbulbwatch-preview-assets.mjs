@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** Copy an existing renderer build into an isolated, unbound new-origin preview. */
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { robotsAllowPublicPages } from "./release-indexing-checks.mjs";
@@ -102,17 +103,17 @@ export function prepareWetBulbWatchAssets({
   }
   // A copied symlink can bypass the text scan or point outside the build tree.
   // FIFOs/devices/sockets are not renderer assets and may block a copy/read.
-  function assertRegularAssets(file, base = file, inventory = new Set()) {
+  function assertRegularAssets(file, base = file, inventory = new Map()) {
     const stat = fs.lstatSync(file);
     const relative = path.relative(base, file);
     if (stat.isSymbolicLink()) throw new Error(`Symlink in copied assets: ${relative || "."}`);
     if (stat.isDirectory()) {
-      if (relative) inventory.add(`${relative}/`);
+      if (relative) inventory.set(`${relative}/`, null);
       for (const entry of fs.readdirSync(file)) assertRegularAssets(path.join(file, entry), base, inventory);
     } else if (!stat.isFile()) {
       throw new Error(`Unsupported asset entry: ${relative || "."}`);
     } else {
-      inventory.add(relative);
+      inventory.set(relative, createHash("sha256").update(fs.readFileSync(file)).digest("hex"));
     }
     return inventory;
   }
@@ -243,18 +244,22 @@ export function prepareWetBulbWatchAssets({
     }
     // Refuse a mixed renderer build, including added/removed non-sitemap
     // assets or directories. Matching names alone do not prove immutable bytes.
-    if (stagedInventory.size !== sourceInventory.size || [...stagedInventory].some((entry) => !sourceInventory.has(entry))) {
+    if (stagedInventory.size !== sourceInventory.size || [...stagedInventory.keys()].some((entry) => !sourceInventory.has(entry))) {
       throw new Error("Asset inventory changed during copy");
     }
     // Check the actual copied bytes, not source bytes that may change during
     // copying. A late old-host link must not appear in the published preview.
     checkCopiedAssets(staging, staging);
     for (const [file, validated] of validatedSitemaps) {
-      const target = path.join(staging, file);
-      if (fs.readFileSync(target, "utf8") !== validated) {
+      if (fs.readFileSync(path.join(staging, file), "utf8") !== validated) {
         throw new Error(`Validated sitemap or robots changed during copy: ${file}`);
       }
-      fs.writeFileSync(target, validated.replaceAll(OLD, NEW).replaceAll(OLD_APEX, NEW));
+    }
+    for (const [entry, digest] of stagedInventory) {
+      if (digest !== sourceInventory.get(entry)) throw new Error(`Asset bytes changed during copy: ${entry}`);
+    }
+    for (const [file, validated] of validatedSitemaps) {
+      fs.writeFileSync(path.join(staging, file), validated.replaceAll(OLD, NEW).replaceAll(OLD_APEX, NEW));
     }
     // A long asset copy leaves time for a non-cooperating process to create the
     // target. This guard catches that arrival, but cannot make rename no-replace

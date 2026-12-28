@@ -286,6 +286,31 @@ test("preview refuses ordinary asset inventory drift during copying", () => {
   }
 });
 
+test("preview refuses changed non-sitemap bytes even when copied names and links are unchanged", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-asset-bytes-"));
+  const copy = fs.cpSync;
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.mkdirSync(path.join(source, "assets"));
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>`);
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    fs.writeFileSync(path.join(source, "assets/app.js"), "const version = 1;");
+    fs.cpSync = (from, to, options) => {
+      fs.writeFileSync(path.join(source, "assets/app.js"), "const version = 2;");
+      return copy(from, to, options);
+    };
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /asset bytes changed during copy.*assets\/app\.js/i);
+    assert.ok(!fs.existsSync(target));
+    assert.ok(!fs.existsSync(`${target}.lock`));
+  } finally {
+    fs.cpSync = copy;
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview refuses a symlink introduced after the source symlink check", () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-symlink-race-"));
   const copy = fs.cpSync;
