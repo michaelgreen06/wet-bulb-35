@@ -311,6 +311,37 @@ test("preview refuses changed non-sitemap bytes even when copied names and links
   }
 });
 
+test("preview refuses asset mutation during sitemap rewrite before publication", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-rewrite-race-"));
+  const write = fs.writeFileSync;
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.mkdirSync(path.join(source, "assets"));
+    write(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    write(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>`);
+    write(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    write(path.join(source, "assets/app.js"), "const version = 1;");
+    let mutated = false;
+    fs.writeFileSync = (file, data, options) => {
+      const result = write(file, data, options);
+      if (!mutated && file.includes(".wetbulbwatch-preview-") && file.endsWith("sitemap.xml")) {
+        mutated = true;
+        write(path.join(path.dirname(file), "assets/app.js"), "const version = 2;");
+      }
+      return result;
+    };
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /asset bytes changed before publication.*assets\/app\.js/i);
+    assert.ok(mutated);
+    assert.ok(!fs.existsSync(target));
+    assert.ok(!fs.existsSync(`${target}.lock`));
+  } finally {
+    fs.writeFileSync = write;
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview refuses a symlink introduced after the source symlink check", () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-symlink-race-"));
   const copy = fs.cpSync;

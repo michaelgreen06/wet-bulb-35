@@ -261,6 +261,16 @@ export function prepareWetBulbWatchAssets({
     for (const [file, validated] of validatedSitemaps) {
       fs.writeFileSync(path.join(staging, file), validated.replaceAll(OLD, NEW).replaceAll(OLD_APEX, NEW));
     }
+    // Recheck after rewriting: a concurrent writer could modify a copied
+    // asset between the first hash comparison and publication.
+    const finalInventory = assertRegularAssets(staging);
+    if (finalInventory.size !== stagedInventory.size) throw new Error("Asset inventory changed before publication");
+    for (const [entry, digest] of finalInventory) {
+      const validated = validatedSitemaps.get(entry);
+      const expected = validated === undefined ? stagedInventory.get(entry)
+        : createHash("sha256").update(validated.replaceAll(OLD, NEW).replaceAll(OLD_APEX, NEW)).digest("hex");
+      if (digest !== expected) throw new Error(`Asset bytes changed before publication: ${entry}`);
+    }
     // A long asset copy leaves time for a non-cooperating process to create the
     // target. This guard catches that arrival, but cannot make rename no-replace
     // against writers that do not honor the adjacent lock.
