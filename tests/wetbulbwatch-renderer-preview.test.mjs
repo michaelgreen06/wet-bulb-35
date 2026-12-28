@@ -57,6 +57,13 @@ test("new-origin preview renders representative canonical and social metadata wi
   assert.equal(providerCalls, 0);
 });
 
+test("repository onboarding does not present retired Vercel as the current migration release path", () => {
+  const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+  assert.match(readme, /Vercel.*retired.*Cloudflare Worker/is);
+  assert.match(readme, /wetbulbwatch-migration-checklist\.md/);
+  assert.match(readme, /Production deployment and domain cutover require separate approval/is);
+});
+
 test("migration gates browser Places key restrictions for the new hostname", () => {
   const build = fs.readFileSync(path.join(root, "scripts/build-hono-renderer-assets.mjs"), "utf8");
   const renderer = fs.readFileSync(path.join(root, "lib/page-renderer.mjs"), "utf8");
