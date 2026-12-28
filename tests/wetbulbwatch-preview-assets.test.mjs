@@ -237,6 +237,29 @@ test("preview refuses a sitemap member changed after validation but before copyi
   }
 });
 
+test("preview refuses an unindexed sitemap member introduced during copying", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-added-member-"));
+  const copy = fs.cpSync;
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "sitemap.xml"), `<loc>${OLD}/sitemaps/cities.xml</loc>`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>`);
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    fs.cpSync = (from, to, options) => {
+      fs.writeFileSync(path.join(source, "sitemaps/extra.xml"), `<loc>${NEW}/extra/</loc>`);
+      return copy(from, to, options);
+    };
+    assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /sitemap member inventory changed during copy/i);
+    assert.ok(!fs.existsSync(target));
+    assert.ok(!fs.existsSync(`${target}.lock`));
+  } finally {
+    fs.cpSync = copy;
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview refuses a symlink introduced after the source symlink check", () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-symlink-race-"));
   const copy = fs.cpSync;

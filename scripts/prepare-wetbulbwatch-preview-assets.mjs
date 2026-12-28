@@ -226,6 +226,13 @@ export function prepareWetBulbWatchAssets({
     staging = fs.mkdtempSync(path.join(path.dirname(output), ".wetbulbwatch-preview-"));
     fs.cpSync(source, staging, { recursive: true });
     assertNoSymlinks(staging, staging);
+    // A mutable source build may gain a new member while copying. Only the
+    // validated, indexed member inventory is allowed in the published tree.
+    const stagedNames = fs.readdirSync(path.join(staging, "sitemaps"))
+      .filter((name) => name.endsWith(".xml"));
+    if (stagedNames.length !== memberNames.size || stagedNames.some((name) => !memberNames.has(name))) {
+      throw new Error("Sitemap member inventory changed during copy");
+    }
     // Check the actual copied bytes, not source bytes that may change during
     // copying. A late old-host link must not appear in the published preview.
     checkCopiedAssets(staging, staging);
