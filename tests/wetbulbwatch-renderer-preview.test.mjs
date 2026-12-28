@@ -81,6 +81,10 @@ test("migration checklist gives a local-only Worker smoke path without a deploy 
   assert.match(checklist, /curl --max-time 10 --silent --show-error --include --header 'Accept: text\/html' http:\/\/127\.0\.0\.1:8787\/missing-page/);
   assert.match(checklist, /308.*loopback Location.*\/wetbulb-temperature\/andorra\/encamp\/vila\/\?unit=c/is);
   assert.match(checklist, /404.*HTML/is);
+  assert.match(checklist, /curl --max-time 10 --silent --show-error --include http:\/\/127\.0\.0\.1:8787\/api\/inhabited-hotspots/);
+  assert.match(checklist, /curl --max-time 10 --silent --show-error --include 'http:\/\/127\.0\.0\.1:8787\/api\/forecast\?path=/);
+  assert.match(checklist, /curl --max-time 10 --silent --show-error --include 'http:\/\/127\.0\.0\.1:8787\/api\/weather\?lat=/);
+  assert.match(checklist, /API probes.*404.*weather.*non-success.*no provider/is);
   assert.match(checklist, /Do not use wrangler deploy or --remote for this preview/i);
 });
 
