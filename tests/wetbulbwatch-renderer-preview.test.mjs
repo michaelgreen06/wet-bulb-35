@@ -67,6 +67,15 @@ test("repository onboarding separates legacy Next development from the Worker pr
   assert.match(readme, /unbound Cloudflare Worker migration preview[\s\S]*?not production-equivalent/i);
 });
 
+test("migration checklist gives a local-only Worker smoke path without a deploy shortcut", () => {
+  const checklist = fs.readFileSync(path.join(root, "docs/wetbulbwatch-migration-checklist.md"), "utf8");
+  assert.match(checklist, /npm run build:hono-renderer-assets/);
+  assert.match(checklist, /node scripts\/prepare-wetbulbwatch-preview-assets\.mjs/);
+  assert.match(checklist, /wrangler dev --local --config wrangler\.wetbulbwatch-preview\.toml --ip 127\.0\.0\.1/);
+  assert.match(checklist, /curl --max-time 10 --silent --show-error --include http:\/\/127\.0\.0\.1:8787\/robots\.txt/);
+  assert.match(checklist, /Do not use wrangler deploy or --remote for this preview/i);
+});
+
 test("migration gates browser Places key restrictions for the new hostname", () => {
   const build = fs.readFileSync(path.join(root, "scripts/build-hono-renderer-assets.mjs"), "utf8");
   const renderer = fs.readFileSync(path.join(root, "lib/page-renderer.mjs"), "utf8");
