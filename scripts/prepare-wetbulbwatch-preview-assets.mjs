@@ -30,10 +30,15 @@ function sitemapLocations(text) {
   if (content.includes("<![CDATA[")) throw new Error("CDATA in sitemap requires XML-aware validation");
   // This narrow scanner does not parse XML attributes. Fail closed instead of
   // silently ignoring a loc that a crawler would still interpret.
-  for (const tag of content.matchAll(/<loc(?=[\s/>])[^>]*>/g)) {
+  const openingTags = [...content.matchAll(/<loc(?=[\s/>])[^>]*>/g)];
+  for (const tag of openingTags) {
     if (!/^<loc\s*>$/.test(tag[0])) throw new Error("Unvalidated sitemap loc element");
   }
-  return [...content.matchAll(/<loc\s*>([^<]*)<\/loc\s*>/g)].map((match) => {
+  const matched = [...content.matchAll(/<loc\s*>([^<]*)<\/loc\s*>/g)];
+  if (matched.length !== openingTags.length || matched.length !== [...content.matchAll(/<\/loc\s*>/g)].length) {
+    throw new Error("Unmatched sitemap loc element requires XML-aware validation");
+  }
+  return matched.map((match) => {
     // XML entities alter the crawler-visible URL (including its host and
     // delimiters). This narrow scanner cannot validate the decoded value.
     if (match[1].includes("&")) throw new Error("Entity in sitemap loc requires XML-aware validation");

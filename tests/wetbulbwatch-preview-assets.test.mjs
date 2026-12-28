@@ -720,6 +720,28 @@ test("preview rejects sitemap page aliases that a browser resolves to the same U
   }
 });
 
+test("preview rejects an unmatched loc tag after otherwise valid sitemap coverage", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-unmatched-loc-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), `<loc>${OLD}/city/</loc>`);
+    for (const name of ["sitemap.xml", "sitemaps/cities.xml"]) {
+      const valid = name === "sitemap.xml" ? `<loc>${OLD}/sitemaps/cities.xml</loc>` : `<loc>${OLD}/city/</loc>`;
+      for (const suffix of ["<loc>https://foreign.example/", "</loc>"]) {
+        fs.writeFileSync(path.join(source, name), `${valid}${suffix}`);
+        assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /unmatched sitemap loc/i);
+        assert.ok(!fs.existsSync(target));
+      }
+      fs.writeFileSync(path.join(source, name), valid);
+    }
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview rejects noncanonical sitemap paths even without a duplicate", () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-single-alias-"));
   try {
