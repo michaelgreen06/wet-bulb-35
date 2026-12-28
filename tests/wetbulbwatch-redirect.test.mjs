@@ -11,7 +11,8 @@ for (const pathname of ["/", "/about", "/wetbulb-temperature/", "/wetbulb-temper
       const response = await worker.fetch(new Request(`https://${host}${pathname}?unit=c&source=archive`));
       assert.equal(response.status, 308);
       assert.equal(response.headers.get("location"), `${target}${pathname}?unit=c&source=archive`);
-      assert.match(response.headers.get("cache-control"), /max-age=/);
+      // A permanent redirect should not be cached during a reversible cutover.
+      assert.equal(response.headers.get("cache-control"), "no-store");
     }
   });
 }

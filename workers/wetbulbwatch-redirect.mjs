@@ -57,7 +57,8 @@ export default {
       status: 308,
       headers: {
         location: url.toString(),
-        "cache-control": "public, max-age=14400, must-revalidate",
+        // Avoid an explicitly cacheable 308 during a reversible cutover.
+        "cache-control": "no-store",
         "strict-transport-security": HSTS,
       },
     });
