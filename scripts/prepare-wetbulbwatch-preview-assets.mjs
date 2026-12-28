@@ -189,6 +189,20 @@ export function prepareWetBulbWatchAssets({
       pageUrls.add(browserUrl);
     }
   }
+  // After existing URL/coverage diagnostics, refuse an apparently complete
+  // sitemap that places locs directly under its root instead of in entries.
+  // Minimal rootless test fixtures remain supported; built XML has a root.
+  function assertWrappedLocations(text, kind) {
+    const content = withoutXmlComments(text);
+    if (!new RegExp(`^\\s*(?:<\\?xml\\s+[^<>]*\\?>\\s*)?<${kind}(?=[\\s/>])`).test(content)) return;
+    const entry = kind === "sitemapindex" ? "sitemap" : "url";
+    const wrapped = new RegExp(`<${entry}(?=[\\s/>])[^>]*>[\\s\\S]*?<\\/${entry}\\s*>`, "g");
+    if (/<loc(?=[\s/>])/.test(content.replace(wrapped, ""))) {
+      throw new Error(`Unwrapped sitemap ${kind === "sitemapindex" ? "index" : "member"} loc`);
+    }
+  }
+  assertWrappedLocations(indexText, "sitemapindex");
+  for (const name of names) assertWrappedLocations(validatedSitemaps.get(`sitemaps/${name}`), "urlset");
   // Copied app assets are not rewritten: an absolute old-host URL here would
   // quietly route preview visitors back to the old service.
   const textAsset = /\.(?:m?js|css|json|map|svg|html?|xhtml|txt|xml|webmanifest)$/i;
