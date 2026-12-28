@@ -21,8 +21,17 @@ function assertSitemapKind(text, kind) {
   // member must not masquerade as an index (or vice versa) merely because
   // its loc values happen to match the expected URLs.
   const content = withoutXmlComments(text).replace(/^\uFEFF?\s*<\?xml\s+[^<>]*\?>/, "").trimStart();
-  const root = content.match(/^<(sitemapindex|urlset)(?=[\s>])/);
-  if (root && root[1] !== kind) throw new Error(`Wrong sitemap ${kind === "sitemapindex" ? "index" : "member"} XML root: ${root[1]}`);
+  const root = content.match(/^<(sitemapindex|urlset)(?=[\s/>])/);
+  if (!root) return; // Legacy minimal fixtures contain loc elements without a root.
+  const label = kind === "sitemapindex" ? "index" : "member";
+  if (root[1] !== kind) throw new Error(`Wrong sitemap ${label} XML root: ${root[1]}`);
+  // When a root is present, require one complete envelope. The loc scanner
+  // below is deliberately narrow; do not publish a visibly truncated or
+  // concatenated sitemap merely because its loc entries still look valid.
+  const roots = [...content.matchAll(/<\/?(?:sitemapindex|urlset)(?=[\s/>])[^>]*>/g)];
+  if (roots.length !== 2 || roots[0][0].endsWith("/>") || roots[1][0] !== `</${kind}>` || !content.trimEnd().endsWith(`</${kind}>`)) {
+    throw new Error(`Unclosed or multiple sitemap ${label} XML root`);
+  }
 }
 
 function sitemapLocations(text) {

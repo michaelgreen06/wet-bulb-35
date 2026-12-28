@@ -740,6 +740,32 @@ test("preview rejects a sitemap index or member with the wrong XML root", () => 
   }
 });
 
+test("preview rejects unclosed or multiple explicit sitemap roots", () => {
+  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-root-closure-"));
+  try {
+    const source = path.join(temp, "source");
+    const target = path.join(temp, "preview");
+    fs.mkdirSync(path.join(source, "sitemaps"), { recursive: true });
+    fs.writeFileSync(path.join(source, "robots.txt"), `Sitemap: ${OLD}/sitemap.xml`);
+    const index = `<sitemapindex><sitemap><loc>${OLD}/sitemaps/cities.xml</loc></sitemap></sitemapindex>`;
+    const member = `<urlset><url><loc>${OLD}/city/</loc></url></urlset>`;
+    for (const [name, malformed] of [
+      ["sitemap.xml", index.replace("</sitemapindex>", "")],
+      ["sitemap.xml", `${index}<sitemapindex/>`],
+      ["sitemaps/cities.xml", member.replace("</urlset>", "")],
+      ["sitemaps/cities.xml", `${member}<urlset/>`],
+    ]) {
+      fs.writeFileSync(path.join(source, "sitemap.xml"), index);
+      fs.writeFileSync(path.join(source, "sitemaps/cities.xml"), member);
+      fs.writeFileSync(path.join(source, name), malformed);
+      assert.throws(() => prepareWetBulbWatchAssets({ sourceDir: source, outputDir: target }), /sitemap.*root/i);
+      assert.ok(!fs.existsSync(target));
+    }
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test("preview rejects an unmatched loc tag after otherwise valid sitemap coverage", () => {
   const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wetbulbwatch-unmatched-loc-"));
   try {
