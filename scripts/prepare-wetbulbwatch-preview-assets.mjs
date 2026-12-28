@@ -16,6 +16,15 @@ function withoutXmlComments(text) {
   return content;
 }
 
+function assertSitemapKind(text, kind) {
+  // Existing narrow fixtures omit the enclosing root; for built XML, a
+  // member must not masquerade as an index (or vice versa) merely because
+  // its loc values happen to match the expected URLs.
+  const content = withoutXmlComments(text).replace(/^\uFEFF?\s*<\?xml\s+[^<>]*\?>/, "").trimStart();
+  const root = content.match(/^<(sitemapindex|urlset)(?=[\s>])/);
+  if (root && root[1] !== kind) throw new Error(`Wrong sitemap ${kind === "sitemapindex" ? "index" : "member"} XML root: ${root[1]}`);
+}
+
 function sitemapLocations(text) {
   const content = withoutXmlComments(text);
   // Internal DTD declarations can contain apparent <loc> markup that is not
@@ -106,6 +115,7 @@ export function prepareWetBulbWatchAssets({
     throw new Error("Source robots blocks public pages or sitemaps");
   }
   const memberNames = new Set(names);
+  assertSitemapKind(indexText, "sitemapindex");
   const validatedSitemaps = new Map([["sitemap.xml", indexText], ["robots.txt", robotsText]]);
   const indexedNames = new Set();
   for (const url of sitemapLocations(indexText)) {
@@ -120,6 +130,7 @@ export function prepareWetBulbWatchAssets({
   for (const name of names) {
     if (!indexedNames.has(name)) throw new Error(`Sitemap index missing ${name}`);
     const memberText = fs.readFileSync(path.join(members, name), "utf8");
+    assertSitemapKind(memberText, "urlset");
     validatedSitemaps.set(`sitemaps/${name}`, memberText);
     const locations = sitemapLocations(memberText);
     if (!locations.length) throw new Error(`Sitemap member missing page URLs: ${name}`);
