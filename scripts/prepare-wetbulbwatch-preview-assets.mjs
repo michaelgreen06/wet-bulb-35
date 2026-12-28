@@ -102,16 +102,21 @@ export function prepareWetBulbWatchAssets({
   }
   // A copied symlink can bypass the text scan or point outside the build tree.
   // FIFOs/devices/sockets are not renderer assets and may block a copy/read.
-  function assertRegularAssets(file, base = source) {
+  function assertRegularAssets(file, base = file, inventory = new Set()) {
     const stat = fs.lstatSync(file);
-    if (stat.isSymbolicLink()) throw new Error(`Symlink in copied assets: ${path.relative(base, file) || "."}`);
+    const relative = path.relative(base, file);
+    if (stat.isSymbolicLink()) throw new Error(`Symlink in copied assets: ${relative || "."}`);
     if (stat.isDirectory()) {
-      for (const entry of fs.readdirSync(file)) assertRegularAssets(path.join(file, entry), base);
+      if (relative) inventory.add(`${relative}/`);
+      for (const entry of fs.readdirSync(file)) assertRegularAssets(path.join(file, entry), base, inventory);
     } else if (!stat.isFile()) {
-      throw new Error(`Unsupported asset entry: ${path.relative(base, file) || "."}`);
+      throw new Error(`Unsupported asset entry: ${relative || "."}`);
+    } else {
+      inventory.add(relative);
     }
+    return inventory;
   }
-  assertRegularAssets(source);
+  const sourceInventory = assertRegularAssets(source);
   const index = path.join(source, "sitemap.xml");
   const robots = path.join(source, "robots.txt");
   const members = path.join(source, "sitemaps");
@@ -228,13 +233,18 @@ export function prepareWetBulbWatchAssets({
   try {
     staging = fs.mkdtempSync(path.join(path.dirname(output), ".wetbulbwatch-preview-"));
     fs.cpSync(source, staging, { recursive: true });
-    assertRegularAssets(staging, staging);
+    const stagedInventory = assertRegularAssets(staging);
     // A mutable source build may gain a new member while copying. Only the
     // validated, indexed member inventory is allowed in the published tree.
     const stagedNames = fs.readdirSync(path.join(staging, "sitemaps"))
       .filter((name) => name.endsWith(".xml"));
     if (stagedNames.length !== memberNames.size || stagedNames.some((name) => !memberNames.has(name))) {
       throw new Error("Sitemap member inventory changed during copy");
+    }
+    // Refuse a mixed renderer build, including added/removed non-sitemap
+    // assets or directories. Matching names alone do not prove immutable bytes.
+    if (stagedInventory.size !== sourceInventory.size || [...stagedInventory].some((entry) => !sourceInventory.has(entry))) {
+      throw new Error("Asset inventory changed during copy");
     }
     // Check the actual copied bytes, not source bytes that may change during
     // copying. A late old-host link must not appear in the published preview.
