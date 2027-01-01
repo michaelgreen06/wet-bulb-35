@@ -23,6 +23,8 @@
 /build
 /dist
 /worker-assets
+/worker-assets-wetbulbwatch
+/.wetbulbwatch-preview-*
 
 # misc
 .DS_Store

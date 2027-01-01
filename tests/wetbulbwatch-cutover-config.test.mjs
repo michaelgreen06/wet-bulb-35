@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+const root = path.resolve(import.meta.dirname, "..");
+const read = (name) => fs.readFileSync(path.join(root, name), "utf8");
+function field(source, name) {
+  const line = source.split("\n").find((row) => row.startsWith(`${name} = `));
+  return line?.slice(name.length + 3) ?? null;
+}
+
+test("cutover reuses the existing Worker, namespace, R2, limits and secrets", () => {
+  const original = read("wrangler.weather-production-domain.toml");
+  const migration = read("wrangler.weather-wetbulbwatch-cutover.toml");
+  assert.equal(field(migration, "name"), field(original, "name"));
+  assert.equal(field(migration, "main"), '"workers/wetbulbwatch-migration-edge.mjs"');
+  for (const fieldName of ["compatibility_date", "workers_dev", "preview_urls", "HOTSPOT_FEATURE_MODE", "GLOBAL_GRID_HOTSPOT_FEATURE_MODE", "WEATHER_DAILY_ATTEMPT_LIMIT", "FORECAST_DAILY_ATTEMPT_LIMIT", "WEATHER_FRESH_SECONDS", "WEATHER_STALE_SECONDS", "FORECAST_FRESH_SECONDS", "FORECAST_STALE_SECONDS", "OPEN_METEO_API_MODE", "WEATHER_TURNSTILE_MODE", "WEATHER_TURNSTILE_SITE_KEY", "GOOGLE_ANALYTICS_ID"]) {
+    assert.equal(field(migration, fieldName), field(original, fieldName), fieldName);
+  }
+  assert.match(migration, /bindings = \[\{ name = "WEATHER_GATE", class_name = "WeatherGate" \}\]/);
+  assert.match(migration, /bucket_name = "wetbulb35-hotspot-snapshots-prod"/);
+  assert.match(migration, /directory = "worker-assets-wetbulbwatch"/);
+  assert.equal(field(migration, "CANONICAL_ORIGIN"), '"https://www.wetbulbwatch.com"');
+  assert.equal(field(migration, "MIGRATION_CANONICAL_ORIGIN"), '"https://www.wetbulbwatch.com"');
+  assert.equal(field(migration, "WEATHER_TURNSTILE_HOSTNAME"), '"www.wetbulbwatch.com"');
+  const routes = migration.match(/^routes = \[(.*)\]$/m)?.[1] ?? "";
+  for (const host of ["www.wetbulb35.com", "wetbulb35.com", "www.wetbulbwatch.com", "wetbulbwatch.com"]) assert.ok(routes.includes(`pattern = "${host}", custom_domain = true`), host);
+  assert.equal((routes.match(/custom_domain = true/g) || []).length, 4);
+});
+
+test("staging is a distinct unbound Worker and cannot expose an unprotected URL", () => {
+  const config = read("wrangler.wetbulbwatch-functional-staging.toml");
+  assert.equal(field(config, "main"), '"workers/wetbulbwatch-migration-edge.mjs"');
+  assert.equal(field(config, "workers_dev"), "false");
+  assert.equal(field(config, "preview_urls"), "false");
+  assert.match(config, /script_name = "wetbulb35-weather-production"/);
+  assert.doesNotMatch(config, /^routes\s*=|^route\s*=|^zone_id\s*=/m);
+  assert.doesNotMatch(config, /\[\[migrations\]\]/);
+  assert.equal(field(config, "MIGRATION_CANONICAL_ORIGIN"), '"https://www.wetbulbwatch.com"');
+  assert.equal(field(config, "WEATHER_TURNSTILE_MODE"), '"enforce"');
+});
