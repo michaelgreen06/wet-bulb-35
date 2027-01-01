@@ -102,6 +102,16 @@ test("old-domain API methods and encoded aliases continue to the real site witho
   }
 });
 
+test("only an explicitly isolated staging binding overrides Siteverify hostname", async () => {
+  const calls = [];
+  const site = origin(calls);
+  const request = new Request("https://www.wetbulb35.com/api/weather?lat=1&lon=2");
+  assert.equal((await migrateRequest(request, { ...configured, MIGRATION_STAGING_MODE: "isolated", MIGRATION_STAGING_HOSTNAME: "wetbulbwatch-migration-staging.mgdevstuff.workers.dev" }, {}, site)).status, 200);
+  assert.equal(calls.at(-1).hostname, "wetbulbwatch-migration-staging.mgdevstuff.workers.dev");
+  assert.equal((await migrateRequest(request, { ...configured, MIGRATION_STAGING_MODE: "isolated", MIGRATION_STAGING_HOSTNAME: "wrong.example" }, {}, site)).status, 200);
+  assert.equal(calls.at(-1).hostname, "www.wetbulb35.com");
+});
+
 test("new canonical host serves normally, while unknown hosts and bad configs fail closed", async () => {
   const calls = [];
   const site = origin(calls);

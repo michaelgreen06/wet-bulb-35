@@ -30,10 +30,15 @@ export async function migrateRequest(request, env, executionContext, originWorke
   const host = incoming.hostname;
   if (env?.MIGRATION_CANONICAL_ORIGIN !== ORIGIN || env?.CANONICAL_ORIGIN !== ORIGIN) return blocked(503);
   if (!HOSTS.has(host)) return blocked(404);
-  // Siteverify requires the response hostname to equal this request's host.
-  // Reuse the existing Worker secret, R2 binding and one WeatherGate namespace;
-  // old-host API paths continue through the original handler and its budgets.
-  const hostEnv = { ...env, WEATHER_TURNSTILE_HOSTNAME: host };
+  // In production Siteverify expects the real request hostname. Preserve the
+  // original secret, R2 binding and WeatherGate quota for old-host APIs.
+  // Only the separately named isolated staging Worker may verify the
+  // staging-host Turnstile challenge while simulating an old/new page host.
+  // The production cutover config has no staging mode or hostname.
+  const testHostname = env.MIGRATION_STAGING_MODE === "isolated" &&
+    env.MIGRATION_STAGING_HOSTNAME === "wetbulbwatch-migration-staging.mgdevstuff.workers.dev"
+    ? env.MIGRATION_STAGING_HOSTNAME : host;
+  const hostEnv = { ...env, WEATHER_TURNSTILE_HOSTNAME: testHostname };
   if (host === "www.wetbulbwatch.com" || !["GET", "HEAD"].includes(request.method) || mayBeApi(incoming.pathname)) {
     return originWorker.fetch(request, hostEnv, executionContext);
   }

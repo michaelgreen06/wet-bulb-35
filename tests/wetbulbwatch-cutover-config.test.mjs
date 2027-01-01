@@ -29,14 +29,21 @@ test("cutover reuses the existing Worker, namespace, R2, limits and secrets", ()
   assert.equal((routes.match(/custom_domain = true/g) || []).length, 4);
 });
 
-test("staging is a distinct unbound Worker and cannot expose an unprotected URL", () => {
+test("staging uses its own Access-protected Worker, DO namespace, R2 and zero upstream budget", () => {
   const config = read("wrangler.wetbulbwatch-functional-staging.toml");
-  assert.equal(field(config, "main"), '"workers/wetbulbwatch-migration-edge.mjs"');
-  assert.equal(field(config, "workers_dev"), "false");
+  assert.equal(field(config, "main"), '"workers/wetbulbwatch-migration-staging.mjs"');
+  assert.equal(field(config, "workers_dev"), "true");
   assert.equal(field(config, "preview_urls"), "false");
-  assert.match(config, /script_name = "wetbulb35-weather-production"/);
+  assert.doesNotMatch(config, /script_name = "wetbulb35-weather-production"|bucket_name = "wetbulb35-hotspot-snapshots-prod"/);
+  assert.match(config, /bindings = \[\{ name = "WEATHER_GATE", class_name = "WeatherGate" \}\]/);
+  assert.match(config, /new_sqlite_classes = \["WeatherGate"\]/);
+  assert.match(config, /bucket_name = "wetbulbwatch-migration-staging-snapshots"/);
   assert.doesNotMatch(config, /^routes\s*=|^route\s*=|^zone_id\s*=/m);
-  assert.doesNotMatch(config, /\[\[migrations\]\]/);
   assert.equal(field(config, "MIGRATION_CANONICAL_ORIGIN"), '"https://www.wetbulbwatch.com"');
+  assert.equal(field(config, "MIGRATION_STAGING_HOSTNAME"), '"wetbulbwatch-migration-staging.mgdevstuff.workers.dev"');
+  assert.equal(field(config, "WEATHER_DAILY_ATTEMPT_LIMIT"), '"0"');
+  assert.equal(field(config, "FORECAST_DAILY_ATTEMPT_LIMIT"), '"0"');
   assert.equal(field(config, "WEATHER_TURNSTILE_MODE"), '"enforce"');
+  assert.equal(field(config, "WEATHER_TURNSTILE_SITE_KEY"), '"0x4AAAAAAHNDqxL1hWfmZ17c"');
+  assert.equal(field(config, "GOOGLE_ANALYTICS_ID"), '""');
 });
