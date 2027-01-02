@@ -27,6 +27,10 @@ bucket_name = "wetbulbwatch-migration-staging-snapshots"
 [version_metadata]
 binding = "CF_VERSION_METADATA"
 
+# Names only: values stay encrypted in the isolated staging Worker and out of Git.
+[secrets]
+required = ["OPENWEATHER_API_KEY", "WEATHER_TURNSTILE_SECRET_KEY"]
+
 [observability]
 enabled = true
 redact_query_string = true

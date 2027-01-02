@@ -74,6 +74,8 @@ test("staging uses its own Access-protected Worker, DO namespace, R2 and zero up
   assert.equal(field(config, "MIGRATION_CANONICAL_ORIGIN"), '"https://www.wetbulbwatch.com"');
   assert.equal(field(config, "MIGRATION_STAGING_HOSTNAME"), '"wetbulbwatch-migration-staging.mgdevstuff.workers.dev"');
   assert.equal(field(config, "WEATHER_DAILY_ATTEMPT_LIMIT"), '"0"');
+  assert.match(config, /^\[secrets\]\nrequired = \["OPENWEATHER_API_KEY", "WEATHER_TURNSTILE_SECRET_KEY"\]$/m);
+  assert.doesNotMatch(config, /^OPENWEATHER_API_KEY\s*=/m);
   assert.equal(field(config, "FORECAST_DAILY_ATTEMPT_LIMIT"), '"0"');
   assert.equal(field(config, "WEATHER_TURNSTILE_MODE"), '"enforce"');
   assert.equal(field(config, "WEATHER_TURNSTILE_SITE_KEY"), '"0x4AAAAAAHNDqxL1hWfmZ17c"');
