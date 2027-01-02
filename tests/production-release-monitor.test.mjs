@@ -158,10 +158,11 @@ test("polling schedule is two minutes, then thirty minutes, and expires after 24
   assert.equal(pollingPhase({ startedAt, lastCheckedAt: "2026-09-15T23:30:00Z", now: new Date("2026-09-16T00:00:00Z") }).expired, true);
 });
 
-test("production deploy wrapper is approval-gated and can only use the custom-domain config", () => {
+test("production deploy wrapper is approval-gated and selects the current live migration config", () => {
   const script = fs.readFileSync(path.join(root, "scripts/deploy-production-release.sh"), "utf8");
-  const deployCommands = script.split("\n").filter((line) => line.includes("wrangler deploy"));
-  assert.deepEqual(deployCommands, ["./node_modules/.bin/wrangler deploy --config wrangler.weather-production-domain.toml"]);
+  const deployCommands = script.split("\n").filter((line) => line.startsWith("./node_modules/.bin/wrangler deploy"));
+  assert.deepEqual(deployCommands, ['./node_modules/.bin/wrangler deploy --config "$RELEASE_CONFIG"']);
+  assert.match(script, /RELEASE_CONFIG="\$\(node scripts\/select-production-release-config\.mjs\)"/);
   assert.match(script, /--approved-existing-custom-domain-deploy/);
   const refusal = spawnSync("bash", [path.join(root, "scripts/deploy-production-release.sh")], { cwd: root, encoding: "utf8" });
   assert.equal(refusal.status, 2);
@@ -333,6 +334,17 @@ test("end-to-end version-only recovery persists failure, resumes on a new runner
     assert.equal(saved.status, "recovered");
     assert.equal(rollbacks, 1);
     assert.ok(messages.at(-1).includes("verified"));
+  } finally { mock.server.close(); }
+});
+
+test("legacy release rollback never removes an already-live new-domain migration", async () => {
+  const mock = await fixture();
+  try {
+    mock.state.domains.push({ hostname: "www.wetbulbwatch.com", service: "wetbulb35-weather-production", environment: "production", cert_id: "cert-new" });
+    let mutations = 0;
+    const result = await recoverRelease(optionsFor(mock), { rollback: async () => mutations++ });
+    assert.equal(result.status, "migration_protected");
+    assert.equal(mutations, 0);
   } finally { mock.server.close(); }
 });
 

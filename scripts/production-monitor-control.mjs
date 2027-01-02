@@ -45,6 +45,7 @@ export async function recoverRelease(options, dependencies = {}) {
   let weatherRequests = 0;
   try {
     let state = await control(options);
+    if (state.migrationDomains?.length) return { status: "migration_protected", reason: "new_host_bound", weatherRequests };
     if (![expected, baseline].includes(state.activeVersion)) return { status: "superseded", weatherRequests };
     if (state.activeVersion === expected) {
       if (options.authorized && !await options.authorized()) return { status: "stopped", weatherRequests };
@@ -146,10 +147,12 @@ export async function advanceMonitor(state, {
   if (result.status === "recovered") state.status = "recovered";
   if (result.status === "superseded") state.status = "superseded";
   if (result.status === "stopped") state.status = "stopped";
+  if (result.status === "migration_protected") state.status = "stopped";
   if (result.status === "recovery_failure") state.status = "recovering";
   await save(state);
   if (state.status === "recovered") await notify("Rollback recovery verified: baseline version, routing, and public checks passed.");
   else if (state.status === "superseded") await notify("Monitor stopped: a different deployment is active; no further recovery action taken.");
+  else if (result.status === "migration_protected") await notify("Old release monitor stopped: a new-domain binding is live. No legacy rollback was attempted.");
   else if (result.status !== "healthy") await notify(`CRITICAL: ${result.status}; recovery is not confirmed. State retained for the next check.`);
   else if (result.warnings?.length) await notify(`WARNING: ${result.warnings.join(", ")}; no rollback taken.`);
   return state;

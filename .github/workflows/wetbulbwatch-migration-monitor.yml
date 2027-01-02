@@ -1,0 +1,46 @@
+name: WetBulbWatch migration health
+
+# Inert until an operator explicitly enables the repository variable after
+# cutover and records the reviewed Worker version. Never mutates a Worker.
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: vars.WETBULBWATCH_MIGRATION_MONITOR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: wetbulbwatch-migration-health
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check both old APIs, new site and exact Worker bindings
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.WETBULB35_CLOUDFLARE_API_TOKEN }}
+          MIGRATION_EXPECTED_VERSION: ${{ vars.WETBULBWATCH_MIGRATION_EXPECTED_VERSION }}
+        run: node scripts/monitor-wetbulbwatch-migration.mjs
+      - name: Leave a persistent alert if verification fails
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title='WetBulbWatch migration: inspect old API, new host and Worker bindings'
+          existing=$(gh issue list --repo "$GH_REPO" --state open --limit 100 --json number,title --jq ".[] | select(.title == \"$title\") | .number")
+          if [ -z "$existing" ]; then
+            gh issue create --repo "$GH_REPO" --title "$title" --body '@michaelgreen06: The migration monitor failed. Inspect the Actions run and the saved cutover baseline before any manual repair. No provider-weather request or automatic host mutation was attempted.'
+          fi
+          exit 1

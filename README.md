@@ -1,8 +1,14 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+This repository includes a legacy [Next.js](https://nextjs.org) application, but Vercel hosting was retired. The live public site is served by Cloudflare Workers (`wetbulb35-weather-production` on `www.wetbulb35.com`, `wetbulb35-apex-redirect` on the apex). The `app/` and Vercel build instructions below are historical, not a production release path. The current Hono renderer is in `workers/hono-page-renderer.mjs` and `lib/page-renderer.mjs`.
 
-## Getting Started
+For the proposed WetBulbWatch domain, use `docs/wetbulbwatch-cutover-plan.md` for the current API-preserving release design and `docs/wetbulbwatch-migration-checklist.md` for the older unbound preview steps. Production deployment and domain cutover require separate approval, production-equivalent parity, and a verified external-persistence restore path; do not attach either domain from the unbound local preview.
 
-First, run the development server:
+## Unbound Cloudflare Worker migration preview
+
+For a local, static new-origin preview, follow the build and test steps in `docs/wetbulbwatch-migration-checklist.md` using `wrangler.wetbulbwatch-preview.toml`. The unbound Cloudflare Worker migration preview is not production-equivalent: weather, hotspot APIs and persistence are deliberately absent. Do not use it as release authorization.
+
+## Legacy Next.js development
+
+The following `npm run dev` command starts the legacy Next app, not the live Cloudflare Worker. For legacy UI development, run the development server:
 
 ```bash
 npm run dev
@@ -50,21 +56,19 @@ If you add new locations or need to update the sitemaps for any reason, run:
 npm run generate-sitemaps
 ```
 
-This will create all sitemap files in the `public/sitemaps` directory. After generation, commit these files to the repository so they'll be included in the next deployment.
+This will create all sitemap files in the `public/sitemaps` directory. Generation defaults to the old origin; an isolated new-origin candidate requires explicit configuration and review under the migration checklist. Do not regenerate the committed old-host sitemap tree as a shortcut to deployment.
 
-## Deploy on Vercel
+## Retired Vercel build notes (historical only)
 
-Vercel uses `npm run vercel-build`, which writes the deployment with the Build Output API in `.vercel/output`.
+The retired Vercel build used `npm run vercel-build`, which wrote the deployment with the Build Output API in `.vercel/output`. The current public Cloudflare Worker is not deployed by this command.
 
-To avoid regenerating every static location page for changes that cannot affect the deployed output, `vercel.json` uses:
+The retired `vercel.json` build used this skip check for changes that could not affect its output:
 
 ```bash
 node scripts/should-ignore-vercel-build.mjs
 ```
 
-The script compares the current commit to `VERCEL_GIT_PREVIOUS_SHA`, the last successful deployment SHA provided by Vercel, and skips the build when none of the deployment inputs changed. The build still runs when static generator code, city data, Tailwind config, public assets, package files, or Vercel config changes.
-
-Set `FORCE_VERCEL_BUILD=1` on a deployment to bypass the skip logic.
+That legacy script compared the current commit to `VERCEL_GIT_PREVIOUS_SHA`, the last successful Vercel deployment SHA, and skipped builds when deployment inputs were unchanged. `FORCE_VERCEL_BUILD=1` was a bypass for the retired pipeline, not a way to deploy the current Cloudflare Worker.
 
 ## Popular-40 climate context pilot
 

@@ -39,7 +39,7 @@ jobs:
       - run: bash -n scripts/deploy-production-release.sh scripts/execute-production-rollback.sh scripts/run-production-monitor-cycle.sh
 
   monitor:
-    if: github.event_name != 'pull_request' && inputs.action != 'rehearse'
+    if: github.event_name != 'pull_request' && inputs.action != 'rehearse' && (vars.WETBULBWATCH_MIGRATION_MONITOR_ENABLED != 'true' || inputs.action == 'stop')
     runs-on: ubuntu-latest
     timeout-minutes: 75
     permissions:
