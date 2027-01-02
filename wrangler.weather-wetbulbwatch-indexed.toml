@@ -1,0 +1,57 @@
+# APPROVAL-GATED INDEXABLE PHASE. Old www stays live; old apex stays on its redirect Worker.
+# The new hostname is functional and indexable, but old-to-new redirects are disabled.
+name = "wetbulb35-weather-production"
+main = "workers/wetbulbwatch-migration-edge.mjs"
+compatibility_date = "2026-09-08"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "www.wetbulb35.com", custom_domain = true }, { pattern = "www.wetbulbwatch.com", custom_domain = true }, { pattern = "wetbulbwatch.com", custom_domain = true }]
+
+[assets]
+directory = "worker-assets-wetbulbwatch"
+binding = "ASSETS"
+run_worker_first = true
+
+[durable_objects]
+bindings = [{ name = "WEATHER_GATE", class_name = "WeatherGate" }]
+
+[[r2_buckets]]
+binding = "HOTSPOT_SNAPSHOTS"
+bucket_name = "wetbulb35-hotspot-snapshots-prod"
+
+[[migrations]]
+tag = "v1-weather-gate"
+new_sqlite_classes = ["WeatherGate"]
+
+[version_metadata]
+binding = "CF_VERSION_METADATA"
+
+[observability]
+enabled = true
+redact_query_string = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+persist = true
+
+[vars]
+CANONICAL_ORIGIN = "https://www.wetbulbwatch.com"
+MIGRATION_CANONICAL_ORIGIN = "https://www.wetbulbwatch.com"
+MIGRATION_PHASE = "indexed"
+GOOGLE_ANALYTICS_ID = "G-LNPWV0JL7S"
+WEATHER_FRESH_SECONDS = "300"
+WEATHER_STALE_SECONDS = "600"
+WEATHER_TIMEOUT_MS = "5000"
+WEATHER_DAILY_ATTEMPT_LIMIT = "2000"
+FORECAST_FRESH_SECONDS = "10800"
+FORECAST_STALE_SECONDS = "43200"
+FORECAST_TIMEOUT_MS = "5000"
+FORECAST_DAILY_ATTEMPT_LIMIT = "2000"
+OPEN_METEO_API_MODE = "public-noncommercial"
+HOTSPOT_FEATURE_MODE = "enabled"
+GLOBAL_GRID_HOTSPOT_FEATURE_MODE = "enabled"
+HTML_CACHE_EVENT_SAMPLE_RATE = "0"
+WEATHER_TURNSTILE_MODE = "enforce"
+WEATHER_TURNSTILE_SITE_KEY = "0x4AAAAAAFMwptzi6zlQEwXr"
+WEATHER_TURNSTILE_HOSTNAME = "www.wetbulbwatch.com"

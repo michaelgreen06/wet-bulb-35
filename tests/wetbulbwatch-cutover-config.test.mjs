@@ -23,10 +23,42 @@ test("cutover reuses the existing Worker, namespace, R2, limits and secrets", ()
   assert.match(migration, /directory = "worker-assets-wetbulbwatch"/);
   assert.equal(field(migration, "CANONICAL_ORIGIN"), '"https://www.wetbulbwatch.com"');
   assert.equal(field(migration, "MIGRATION_CANONICAL_ORIGIN"), '"https://www.wetbulbwatch.com"');
+  assert.equal(field(migration, "MIGRATION_PHASE"), '"redirect"');
   assert.equal(field(migration, "WEATHER_TURNSTILE_HOSTNAME"), '"www.wetbulbwatch.com"');
   const routes = migration.match(/^routes = \[(.*)\]$/m)?.[1] ?? "";
   for (const host of ["www.wetbulb35.com", "wetbulb35.com", "www.wetbulbwatch.com", "wetbulbwatch.com"]) assert.ok(routes.includes(`pattern = "${host}", custom_domain = true`), host);
   assert.equal((routes.match(/custom_domain = true/g) || []).length, 4);
+});
+
+test("phase one adds only new-zone domains to the existing Worker and preserves old apex", () => {
+  const original = read("wrangler.weather-production-domain.toml");
+  const prepared = read("wrangler.weather-wetbulbwatch-prepare.toml");
+  const indexed = read("wrangler.weather-wetbulbwatch-indexed.toml");
+  const final = read("wrangler.weather-wetbulbwatch-cutover.toml");
+  for (const fieldName of ["name", "main", "compatibility_date", "workers_dev", "preview_urls", "CANONICAL_ORIGIN", "MIGRATION_CANONICAL_ORIGIN",
+    "WEATHER_DAILY_ATTEMPT_LIMIT", "FORECAST_DAILY_ATTEMPT_LIMIT", "WEATHER_TURNSTILE_MODE", "WEATHER_TURNSTILE_SITE_KEY", "WEATHER_TURNSTILE_HOSTNAME", "OPEN_METEO_API_MODE"]) {
+    assert.equal(field(prepared, fieldName), field(final, fieldName), fieldName);
+    assert.equal(field(indexed, fieldName), field(final, fieldName), `indexed ${fieldName}`);
+  }
+  assert.equal(field(prepared, "name"), field(original, "name"));
+  assert.equal(field(prepared, "MIGRATION_PHASE"), '"prepare"');
+  assert.equal(field(indexed, "MIGRATION_PHASE"), '"indexed"');
+  assert.equal(field(final, "MIGRATION_PHASE"), '"redirect"');
+  assert.match(prepared, /bucket_name = "wetbulb35-hotspot-snapshots-prod"/);
+  assert.match(prepared, /new_sqlite_classes = \["WeatherGate"\]/);
+  const preparedRoutes = prepared.match(/^routes = \[(.*)\]$/m)?.[1] ?? "";
+  const indexedRoutes = indexed.match(/^routes = \[(.*)\]$/m)?.[1] ?? "";
+  const finalRoutes = final.match(/^routes = \[(.*)\]$/m)?.[1] ?? "";
+  for (const host of ["www.wetbulb35.com", "www.wetbulbwatch.com", "wetbulbwatch.com"]) {
+    assert.ok(preparedRoutes.includes(`pattern = "${host}", custom_domain = true`), host);
+    assert.ok(indexedRoutes.includes(`pattern = "${host}", custom_domain = true`), host);
+    assert.ok(finalRoutes.includes(`pattern = "${host}", custom_domain = true`), host);
+  }
+  assert.doesNotMatch(preparedRoutes, /pattern = "wetbulb35\.com"/);
+  assert.equal(indexedRoutes, preparedRoutes, "indexability never activates old apex redirects");
+  assert.match(finalRoutes, /pattern = "wetbulb35\.com"/);
+  assert.equal((preparedRoutes.match(/custom_domain = true/g) || []).length, 3);
+  assert.equal((finalRoutes.match(/custom_domain = true/g) || []).length, 4);
 });
 
 test("staging uses its own Access-protected Worker, DO namespace, R2 and zero upstream budget", () => {

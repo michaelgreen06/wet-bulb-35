@@ -4,6 +4,7 @@ import site from "./hono-page-renderer.mjs";
 export { WeatherGate } from "./weather-edge.mjs";
 
 const ORIGIN = "https://www.wetbulbwatch.com";
+const OLD_ORIGIN = "https://www.wetbulb35.com";
 const HOSTS = new Set(["www.wetbulb35.com", "wetbulb35.com", "www.wetbulbwatch.com", "wetbulbwatch.com"]);
 const HSTS = "max-age=63072000";
 const blocked = (status) => new Response(status === 404 ? "Not Found" : "Migration configuration unavailable", {
@@ -24,12 +25,35 @@ export function mayBeApi(pathname) {
   }
   return true; // An unbounded/ambiguous decoder must not yield a permanent redirect.
 }
+const isDiscovery = (pathname) => pathname === "/robots.txt" || pathname === "/sitemap.xml" ||
+  pathname.startsWith("/sitemaps/");
+async function prepareResponse(response, host, pathname, phase, method) {
+  if (host === "www.wetbulb35.com" && isDiscovery(pathname) && response.status === 200) {
+    const headers = new Headers(response.headers);
+    headers.delete("etag");
+    headers.delete("content-length");
+    headers.delete("content-encoding");
+    headers.set("cache-control", "no-store");
+    return new Response(method === "HEAD" ? null : (await response.text()).replaceAll(ORIGIN, OLD_ORIGIN), { status: 200, headers });
+  }
+  if (phase === "prepare" && host === "www.wetbulbwatch.com" && response.headers.get("content-type")?.toLowerCase().includes("text/html")) {
+    const headers = new Headers(response.headers);
+    headers.set("x-robots-tag", "noindex");
+    headers.set("cache-control", "no-store");
+    return new Response(method === "HEAD" ? null : response.body, { status: response.status, statusText: response.statusText, headers });
+  }
+  return response;
+}
 
 export async function migrateRequest(request, env, executionContext, originWorker = site) {
   const incoming = new URL(request.url);
   const host = incoming.hostname;
   if (env?.MIGRATION_CANONICAL_ORIGIN !== ORIGIN || env?.CANONICAL_ORIGIN !== ORIGIN) return blocked(503);
   if (!HOSTS.has(host)) return blocked(404);
+  const phase = env.MIGRATION_PHASE ?? (env.MIGRATION_STAGING_MODE === "isolated" ? "redirect" : null);
+  if (phase !== "prepare" && phase !== "indexed" && phase !== "redirect") return blocked(503);
+  // During phase one the old apex remains on its unchanged separate Worker.
+  if (phase !== "redirect" && host === "wetbulb35.com") return blocked(503);
   // In production Siteverify expects the real request hostname. Preserve the
   // original secret, R2 binding and WeatherGate quota for old-host APIs.
   // Only the separately named isolated staging Worker may verify the
@@ -38,9 +62,15 @@ export async function migrateRequest(request, env, executionContext, originWorke
   const testHostname = env.MIGRATION_STAGING_MODE === "isolated" &&
     env.MIGRATION_STAGING_HOSTNAME === "wetbulbwatch-migration-staging.mgdevstuff.workers.dev"
     ? env.MIGRATION_STAGING_HOSTNAME : host;
-  const hostEnv = { ...env, WEATHER_TURNSTILE_HOSTNAME: testHostname };
+  const hostEnv = { ...env, WEATHER_TURNSTILE_HOSTNAME: testHostname,
+    CANONICAL_ORIGIN: phase !== "redirect" && host === "www.wetbulb35.com" ? OLD_ORIGIN : ORIGIN };
+  if (phase !== "redirect" && host === "www.wetbulb35.com") {
+    const response = await originWorker.fetch(request, hostEnv, executionContext);
+    return prepareResponse(response, host, incoming.pathname, phase, request.method);
+  }
   if (host === "www.wetbulbwatch.com" || !["GET", "HEAD"].includes(request.method) || mayBeApi(incoming.pathname)) {
-    return originWorker.fetch(request, hostEnv, executionContext);
+    const response = await originWorker.fetch(request, hostEnv, executionContext);
+    return phase !== "redirect" ? prepareResponse(response, host, incoming.pathname, phase, request.method) : response;
   }
   const destination = new URL(request.url);
   destination.protocol = "https:";

@@ -6,8 +6,9 @@ import { migrateRequest, WeatherGate } from "../workers/wetbulbwatch-migration-e
 import { createHonoPageRenderer } from "../workers/hono-page-renderer.mjs";
 import { createHotspotSnapshot } from "../lib/hotspots/snapshot.ts";
 
-const configured = { MIGRATION_CANONICAL_ORIGIN: "https://www.wetbulbwatch.com", CANONICAL_ORIGIN: "https://www.wetbulbwatch.com", WEATHER_TURNSTILE_HOSTNAME: "www.wetbulbwatch.com" };
+const configured = { MIGRATION_CANONICAL_ORIGIN: "https://www.wetbulbwatch.com", MIGRATION_PHASE: "redirect", CANONICAL_ORIGIN: "https://www.wetbulbwatch.com", WEATHER_TURNSTILE_HOSTNAME: "www.wetbulbwatch.com" };
 const target = "https://www.wetbulbwatch.com";
+const prepare = { ...configured, MIGRATION_PHASE: "prepare" };
 function origin(calls, response = () => new Response("served", { status: 200 })) {
   return { fetch(request, env) { calls.push({ url: request.url, method: request.method, hostname: env.WEATHER_TURNSTILE_HOSTNAME }); return response(request); } };
 }
@@ -120,4 +121,84 @@ test("new canonical host serves normally, while unknown hosts and bad configs fa
   assert.equal((await migrateRequest(new Request("https://other.example/"), configured, {}, site)).status, 404);
   assert.equal((await migrateRequest(new Request("https://www.wetbulb35.com/"), {}, {}, site)).status, 503);
   assert.equal((await migrateRequest(new Request("https://www.wetbulb35.com/"), { ...configured, CANONICAL_ORIGIN: "https://www.wetbulb35.com" }, {}, site)).status, 503);
+});
+
+test("prepare phase serves both websites without permanently redirecting old pages", async () => {
+  const calls = [];
+  const site = { fetch(request, env) {
+    calls.push({ url: request.url, canonical: env.CANONICAL_ORIGIN, hostname: env.WEATHER_TURNSTILE_HOSTNAME });
+    return new Response(`<link rel="canonical" href="${env.CANONICAL_ORIGIN}/">`, {
+      headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "public, max-age=300" },
+    });
+  } };
+  const old = await migrateRequest(new Request("https://www.wetbulb35.com/?q=old"), prepare, {}, site);
+  assert.equal(old.status, 200);
+  assert.match(await old.text(), /https:\/\/www\.wetbulb35\.com\//);
+  assert.equal(old.headers.get("x-robots-tag"), null);
+  assert.equal(calls[0].canonical, "https://www.wetbulb35.com");
+  assert.equal(calls[0].hostname, "www.wetbulb35.com");
+  const fresh = await migrateRequest(new Request("https://www.wetbulbwatch.com/?q=new"), prepare, {}, site);
+  assert.equal(fresh.status, 200);
+  assert.match(await fresh.text(), /https:\/\/www\.wetbulbwatch\.com\//);
+  assert.equal(fresh.headers.get("x-robots-tag"), "noindex");
+  assert.equal(fresh.headers.get("cache-control"), "no-store");
+  assert.equal(calls[1].canonical, "https://www.wetbulbwatch.com");
+  const newHead = await migrateRequest(new Request("https://www.wetbulbwatch.com/", { method: "HEAD" }), prepare, {}, site);
+  assert.equal(newHead.status, 200);
+  assert.equal(newHead.headers.get("x-robots-tag"), "noindex");
+  assert.equal(await newHead.text(), "");
+  assert.equal((await migrateRequest(new Request("https://wetbulb35.com/"), prepare, {}, site)).status, 503,
+    "old apex remains on its separate existing Worker in phase one");
+  assert.equal((await migrateRequest(new Request("https://wetbulbwatch.com/?q=new"), prepare, {}, site)).headers.get("location"),
+    "https://www.wetbulbwatch.com/?q=new");
+});
+
+test("prepare phase keeps old sitemap and robots references on the old hostname", async () => {
+  const site = { fetch(request) { return new Response(new URL(request.url).pathname === "/robots.txt"
+    ? "Sitemap: https://www.wetbulbwatch.com/sitemap.xml\n"
+    : "<loc>https://www.wetbulbwatch.com/wetbulb-temperature/</loc>",
+  { headers: { "content-type": "text/xml", etag: "stale", "cache-control": "public, max-age=3600" } }); } };
+  for (const pathname of ["/robots.txt", "/sitemap.xml", "/sitemaps/locations-000.xml"]) {
+    const response = await migrateRequest(new Request(`https://www.wetbulb35.com${pathname}`), prepare, {}, site);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /https:\/\/www\.wetbulb35\.com\//);
+    assert.equal(response.headers.get("etag"), null);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("x-robots-tag"), null);
+    const head = await migrateRequest(new Request(`https://www.wetbulb35.com${pathname}`, { method: "HEAD" }), prepare, {}, site);
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get("etag"), null);
+    assert.equal(head.headers.get("cache-control"), "no-store");
+    assert.equal(await head.text(), "");
+  }
+});
+
+test("phase two removes noindex and rolling back to indexed keeps new hostname live", async () => {
+  const site = origin([], () => new Response("<html>OK</html>", { headers: { "content-type": "text/html" } }));
+  const redirected = await migrateRequest(new Request("https://www.wetbulb35.com/"), { ...configured, MIGRATION_PHASE: "redirect" }, {}, site);
+  assert.equal(redirected.status, 308);
+  assert.equal(redirected.headers.get("location"), "https://www.wetbulbwatch.com/");
+  const canonical = await migrateRequest(new Request("https://www.wetbulbwatch.com/"), { ...configured, MIGRATION_PHASE: "redirect" }, {}, site);
+  assert.equal(canonical.status, 200);
+  assert.equal(canonical.headers.get("x-robots-tag"), null);
+  const rollback = await migrateRequest(new Request("https://www.wetbulbwatch.com/"), { ...configured, MIGRATION_PHASE: "indexed" }, {}, site);
+  assert.equal(rollback.status, 200);
+  assert.equal(rollback.headers.get("x-robots-tag"), null);
+  assert.equal((await migrateRequest(new Request("https://www.wetbulb35.com/"), { ...configured, MIGRATION_PHASE: "invalid" }, {}, site)).status, 503);
+});
+
+test("indexable phase is a distinct verified state before old redirects begin", async () => {
+  const site = { fetch(request, env) { return new Response(`<link rel="canonical" href="${env.CANONICAL_ORIGIN}/">`,
+    { headers: { "content-type": "text/html; charset=UTF-8" } }); } };
+  const indexed = { ...configured, MIGRATION_PHASE: "indexed" };
+  const newPage = await migrateRequest(new Request("https://www.wetbulbwatch.com/"), indexed, {}, site);
+  assert.equal(newPage.status, 200);
+  assert.equal(newPage.headers.get("x-robots-tag"), null);
+  assert.match(await newPage.text(), /https:\/\/www\.wetbulbwatch\.com\//);
+  const oldPage = await migrateRequest(new Request("https://www.wetbulb35.com/"), indexed, {}, site);
+  assert.equal(oldPage.status, 200, "old www still serves its own pages");
+  assert.match(await oldPage.text(), /https:\/\/www\.wetbulb35\.com\//);
+  const newApex = await migrateRequest(new Request("https://wetbulbwatch.com/"), indexed, {}, site);
+  assert.equal(newApex.headers.get("location"), "https://www.wetbulbwatch.com/");
+  assert.equal((await migrateRequest(new Request("https://wetbulb35.com/"), indexed, {}, site)).status, 503);
 });

@@ -132,6 +132,11 @@ export async function readControlPlane({ fetchImpl = fetch, apiBase = "https://a
     activeDeploymentId: active?.id || null,
     activeVersion,
     customDomain,
+    // Any new hostname attached to this Worker makes the legacy rollback
+    // target unsafe: it predates the new-host code/config even in phase one.
+    migrationDomains: (Array.isArray(domains) ? domains : []).filter((domain) =>
+      domain?.service === EXPECTED_WORKER && ["www.wetbulbwatch.com", "wetbulbwatch.com"].includes(domain.hostname))
+      .map(({ hostname }) => hostname),
   };
 }
 

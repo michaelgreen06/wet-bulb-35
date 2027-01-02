@@ -40,6 +40,7 @@ persist = true
 [vars]
 CANONICAL_ORIGIN = "https://www.wetbulbwatch.com"
 MIGRATION_CANONICAL_ORIGIN = "https://www.wetbulbwatch.com"
+MIGRATION_PHASE = "redirect"
 GOOGLE_ANALYTICS_ID = "G-LNPWV0JL7S"
 WEATHER_FRESH_SECONDS = "300"
 WEATHER_STALE_SECONDS = "600"
